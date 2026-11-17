@@ -325,6 +325,8 @@ También quedan pendientes los avisos por correo (supervisor, RRHH y colaborador
 - **Rechazo:** RRHH o Dirección, con motivo obligatorio; es definitivo. Al aprobar, el comentario es opcional.
 - **Cancelar:** quien la creó puede cancelarla mientras nadie la haya tratado aún.
 - **Candidatos:** entran a mano (RRHH) y, más adelante, desde Recepción de CVs (módulo 04). Por ahora sin adjuntos.
+- **Candidatos (confirmado el 2026-11-17):** cada candidato vive una sola vez en el **Banco de Talentos** y se **vincula** a las vacantes (puede estar en varias). Datos: nombre (obligatorio), correo, teléfono (al menos uno de los dos), escolaridad, experiencia resumida, origen (correo, recomendación, bolsa de trabajo, otro) y notas de RRHH. Solo se vinculan a vacantes **autorizadas** por Dirección. El responsable ve cada candidato en cuanto RRHH lo vincula. **Elige quien pidió la vacante** (si la pidió RRHH, esa persona de RRHH): «pasa a evaluación» o «descartar» con motivo; puede deshacer su decisión. RRHH puede desvincular un candidato mientras no se haya revisado. **Dirección** ve solo la vacante y su estado, no los candidatos.
+- **Interpretado (respuesta «sí se puede» a dos preguntas):** el descarte exige motivo y la decisión se puede deshacer (desde la etapa 3, solo mientras el candidato no tenga evaluación).
 - **Evaluación técnica:** mientras no haya integración con Microsoft Forms, RRHH anota el resultado a mano, con el enlace al formulario.
 - **Contratación:** se crea la ficha del contratado; el número de empleado y el correo de empresa se pueden capturar en ese momento o después.
 - **Varias plazas:** la vacante se cierra sola al cubrir todas.
@@ -335,12 +337,14 @@ También quedan pendientes los avisos por correo (supervisor, RRHH y colaborador
 - **Datos:** migración `012_hiring_requests.sql` (`hiring_requests`). Estado e historial en el motor (`hiring_request`: RRHH → Dirección, cancelable; el módulo solo deja cancelar si nadie la ha tratado).
 - **API** (`api/src/hiring/`): reglas puras en `rules.ts`, lógica y seguimiento (Solicitud → RRHH → Dirección → Vacante abierta) en `service.ts`, rutas `/api/hiring` en `routes.ts`: `options`, crear, `mine`, `all`, `:id`, `:id/approve` (comentario opcional), `:id/reject` (motivo), `:id/cancel`. El colaborador sin otro rol recibe 403 en todo el módulo.
 - **Front** (`web/src/pages/hiring/`): `/contratacion` lleva a la primera pantalla del rol; «Mis solicitudes» (panel con contadores; + `/contratacion/nueva`) y «Revisión» (RRHH y Dirección). Cada fila abre `/contratacion/:id` con datos, requisitos, acciones y seguimiento.
+- **Candidatos (etapa 2):** migración `013_talent_candidates.sql`: `talent_candidates` (Banco de Talentos; correo único; al menos correo o teléfono) y `hiring_candidates` (vínculo con la vacante: `pending` / `shortlisted` / `discarded`, con quién decidió y motivo del descarte). Acceso a datos en `api/src/hiring/candidates.ts`; permisos en `service.ts`. Rutas: `:id/talent?q=` (búsqueda en el banco, solo RRHH), `:id/candidates` (vincular uno del banco o dar de alta uno nuevo), `:id/candidates/:linkId/remove|shortlist|discard|undo`. El detalle trae `candidates` solo para RRHH y quien la pidió (Dirección recibe `null`) y `candidateSummary` (conteos, sin datos personales) para todos. Front: sección «Candidatos» en el detalle de la vacante → `/contratacion/:id/candidatos/:linkId` (datos, acciones y seguimiento) y `/contratacion/:id/candidatos/nuevo` (buscar en el banco o alta nueva). `useHiring.ts` carga el detalle y recarga tras cada acción.
+- **Aplicado sin confirmar expresamente (etapa 2):** RRHH no edita los datos de un candidato ya registrado (llegará con el módulo 04); la búsqueda del banco es solo para RRHH; un correo repetido no crea otro candidato, avisa para vincular el existente.
 - **Piezas comunes de solicitudes:** `web/src/pages/shared/requests.tsx` (fila de lista, seguimiento compacto y línea de tiempo, secciones del detalle) y `shared/format.ts`. Las usan Bajas y Contratación; usarlas en los módulos nuevos.
 
 ### Etapas
 
 1. Solicitud y aprobaciones (RRHH → Dirección) — **hecha el 2026-11-17**, con pruebas; el usuario la revisó en el navegador y la dio por buena.
-2. Candidatos: RRHH los registra (a mano; después también desde Recepción de CVs) y el responsable elige quién pasa a evaluación.
+2. Candidatos: RRHH los registra (a mano; después también desde Recepción de CVs) y el responsable elige quién pasa a evaluación — **hecha el 2026-11-17**, con pruebas; el usuario probó en el navegador agregar y aceptar candidatos.
 3. Evaluación técnica: resultado a mano con enlace a Microsoft Forms.
 4. Contratación: elegir ganador, crear la ficha y cerrar la vacante al cubrir las plazas.
 

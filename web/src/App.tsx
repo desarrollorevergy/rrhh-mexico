@@ -18,6 +18,8 @@ const HiringMinePage = lazy(() => import('./pages/hiring/MinePage.tsx'))
 const HiringNewPage = lazy(() => import('./pages/hiring/NewPage.tsx'))
 const HiringReviewPage = lazy(() => import('./pages/hiring/ReviewPage.tsx'))
 const HiringDetailPage = lazy(() => import('./pages/hiring/DetailPage.tsx'))
+const HiringCandidatePage = lazy(() => import('./pages/hiring/CandidatePage.tsx'))
+const HiringAddCandidatePage = lazy(() => import('./pages/hiring/AddCandidatePage.tsx'))
 const TerminationsLayout = lazy(() => import('./pages/terminations/TerminationsLayout.tsx'))
 const TerminationsMinePage = lazy(() => import('./pages/terminations/MinePage.tsx'))
 const TerminationsNewPage = lazy(() => import('./pages/terminations/NewPage.tsx'))
@@ -78,6 +80,8 @@ function App() {
               <Route path="nueva" element={<HiringNewPage />} />
               <Route path="revision" element={<HiringReviewPage />} />
               <Route path=":id" element={<HiringDetailPage />} />
+              <Route path=":id/candidatos/nuevo" element={<HiringAddCandidatePage />} />
+              <Route path=":id/candidatos/:linkId" element={<HiringCandidatePage />} />
             </Route>
             <Route
               path="bajas"

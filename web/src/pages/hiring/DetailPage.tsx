@@ -1,13 +1,22 @@
-import { ArrowLeft, Briefcase } from 'lucide-react'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { ArrowLeft, Briefcase, UserPlus } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_BOX, INPUT, LABEL, messageOf } from '../admin/ui.ts'
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_BOX, INPUT, LABEL } from '../admin/ui.ts'
 import { formatDate, formatMoment } from '../shared/format.ts'
-import { CARD, ProgressTimeline, Row, Section, SideCard, TextSection } from '../shared/requests.tsx'
-import { CONTRACT_LABELS, hiringApi, positionsLabel, projectLabel, REASON_LABELS, type Hiring } from './api.ts'
-import { StageBadge } from './parts.tsx'
-
-type Run = (work: () => Promise<unknown>) => Promise<void>
+import { CARD, ListRow, ProgressTimeline, Row, Section, SideCard, TextSection } from '../shared/requests.tsx'
+import {
+  CANDIDATE_STATUS_LABELS,
+  CONTRACT_LABELS,
+  hiringApi,
+  positionsLabel,
+  projectLabel,
+  REASON_LABELS,
+  SOURCE_LABELS,
+  summaryLabel,
+  type Hiring,
+} from './api.ts'
+import { CandidateStatusBadge, StageBadge } from './parts.tsx'
+import { useHiring, type Run } from './useHiring.ts'
 
 /** Acciones de quien consulta: RRHH o Dirección deciden; quien la pidió cancela si nadie la ha tratado. */
 function Actions({ item, run, busy }: { item: Hiring; run: Run; busy: boolean }) {
@@ -21,7 +30,8 @@ function Actions({ item, run, busy }: { item: Hiring; run: Run; busy: boolean })
       <p className="text-sm text-muted">
         No tienes acciones pendientes en esta solicitud.
         {current && ` Ahora le toca a ${current.label}.`}
-        {item.stage === 'authorized' && ' La vacante está autorizada; los candidatos se gestionarán aquí más adelante.'}
+        {item.stage === 'authorized' && item.canAddCandidates && ' Agrega candidatos desde la sección «Candidatos».'}
+        {item.stage === 'authorized' && item.canChooseCandidates && ' Revisa los candidatos en la sección «Candidatos».'}
       </p>
     )
   }
@@ -98,56 +108,59 @@ function Actions({ item, run, busy }: { item: Hiring; run: Run; busy: boolean })
   )
 }
 
-// Detalle de una solicitud de vacante: toda la información, el seguimiento y las acciones.
+/** Candidatos de una vacante autorizada. Dirección solo ve el resumen. */
+function Candidates({ item }: { item: Hiring }) {
+  const summary = item.candidateSummary
+  return (
+    <section className={`${CARD} flex flex-col gap-3 p-5`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xs font-bold tracking-wider text-secondary uppercase">Candidatos</h2>
+          <p className="mt-0.5 text-sm text-muted">{summaryLabel(summary)}</p>
+        </div>
+        {item.canAddCandidates && (
+          <Link
+            to={`/contratacion/${item.id}/candidatos/nuevo`}
+            className={`${BUTTON_PRIMARY} flex items-center gap-1.5`}
+          >
+            <UserPlus size={16} aria-hidden="true" /> Agregar candidato
+          </Link>
+        )}
+      </div>
+
+      {item.candidates === null && (
+        <p className="text-sm text-muted">Los datos de los candidatos solo los ven RRHH y quien pidió la vacante.</p>
+      )}
+      {item.candidates?.length === 0 && (
+        <p className="text-sm text-muted">
+          {item.canAddCandidates ? 'Aún no hay candidatos: agrégalos del Banco de Talentos o da de alta uno nuevo.' : 'RRHH aún no ha agregado candidatos.'}
+        </p>
+      )}
+      {item.candidates?.map((candidate) => (
+        <ListRow
+          key={candidate.linkId}
+          to={`/contratacion/${item.id}/candidatos/${candidate.linkId}`}
+          title={candidate.fullName}
+          subtitle={[candidate.education, SOURCE_LABELS[candidate.source], `agregado ${formatMoment(candidate.addedAt)}`].filter(Boolean).join(' · ')}
+          right={<CandidateStatusBadge status={candidate.status} />}
+        />
+      ))}
+      {item.canChooseCandidates && summary.pending > 0 && (
+        <p className="text-xs text-muted">
+          Abre cada candidato para decidir si {CANDIDATE_STATUS_LABELS.shortlisted.toLowerCase()} o se descarta.
+        </p>
+      )}
+    </section>
+  )
+}
+
+// Detalle de una solicitud de vacante: toda la información, el seguimiento, los candidatos y las acciones.
 export default function DetailPage() {
   const id = Number(useParams().id)
   const location = useLocation()
   const back = (location.state as { from?: string } | null)?.from ?? '/contratacion'
+  const { item, error, actionError, busy, run } = useHiring(id)
 
-  const [detail, setDetail] = useState<Hiring | null>(null)
-  const [loadError, setLoadError] = useState<{ id: number; message: string } | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  const load = useCallback(
-    () =>
-      hiringApi.get(id).then(
-        (data) => setDetail(data),
-        (cause: unknown) => setLoadError({ id, message: messageOf(cause) }),
-      ),
-    [id],
-  )
-
-  useEffect(() => {
-    let cancelled = false
-    hiringApi.get(id).then(
-      (data) => {
-        if (!cancelled) setDetail(data)
-      },
-      (cause: unknown) => {
-        if (!cancelled) setLoadError({ id, message: messageOf(cause) })
-      },
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [id])
-
-  /** Ejecuta una acción y vuelve a cargar el detalle, también si falla: así nunca queda desactualizado. */
-  const run: Run = async (work) => {
-    setBusy(true)
-    setActionError(null)
-    try {
-      await work()
-    } catch (cause) {
-      setActionError(messageOf(cause))
-    }
-    await load()
-    setBusy(false)
-  }
-
-  const item = detail?.id === id ? detail : null
-  const error = loadError?.id === id ? loadError.message : null
   const rejected = item?.progress.find((step) => step.state === 'rejected')
   const cancelled = item?.stage === 'cancelled'
 
@@ -198,24 +211,28 @@ export default function DetailPage() {
           {cancelled && <p className="rounded-xl bg-gray-200 px-4 py-3 text-sm font-medium text-gray-700">Cancelada por quien la pidió.</p>}
 
           <div className="grid grid-cols-1 gap-4 min-[1000px]:grid-cols-3">
-            <div className={`${CARD} grid grid-cols-1 content-start gap-x-10 gap-y-7 p-6 min-[700px]:grid-cols-2 min-[1000px]:col-span-2`}>
-              <Section title="Vacante">
-                <Row label="Puesto" value={item.jobTitle} />
-                <Row label="Plazas" value={item.positions} />
-                <Row label="Departamento" value={item.departmentName} />
-                <Row label="Analítica" value={projectLabel(item)} />
-              </Section>
-              <Section title="Condiciones">
-                <Row label="Motivo" value={REASON_LABELS[item.reason]} />
-                <Row label="Tipo de contrato" value={CONTRACT_LABELS[item.contractType]} />
-                <Row label="Fecha de ingreso" value={formatDate(item.startDate)} />
-                <Row label="Solicitada por" value={item.requestedByName} />
-                <Row label="Fecha de solicitud" value={formatMoment(item.createdAt)} />
-              </Section>
-              <div className="flex flex-col gap-7 min-[700px]:col-span-2">
-                <TextSection title="Escolaridad requerida" text={item.education} />
-                <TextSection title="Experiencia requerida" text={item.experience} />
-                <TextSection title="Conocimientos técnicos" text={item.technicalKnowledge} />
+            <div className="flex flex-col gap-4 min-[1000px]:col-span-2">
+              {item.stage === 'authorized' && <Candidates item={item} />}
+
+              <div className={`${CARD} grid grid-cols-1 content-start gap-x-10 gap-y-7 p-6 min-[700px]:grid-cols-2`}>
+                <Section title="Vacante">
+                  <Row label="Puesto" value={item.jobTitle} />
+                  <Row label="Plazas" value={item.positions} />
+                  <Row label="Departamento" value={item.departmentName} />
+                  <Row label="Analítica" value={projectLabel(item)} />
+                </Section>
+                <Section title="Condiciones">
+                  <Row label="Motivo" value={REASON_LABELS[item.reason]} />
+                  <Row label="Tipo de contrato" value={CONTRACT_LABELS[item.contractType]} />
+                  <Row label="Fecha de ingreso" value={formatDate(item.startDate)} />
+                  <Row label="Solicitada por" value={item.requestedByName} />
+                  <Row label="Fecha de solicitud" value={formatMoment(item.createdAt)} />
+                </Section>
+                <div className="flex flex-col gap-7 min-[700px]:col-span-2">
+                  <TextSection title="Escolaridad requerida" text={item.education} />
+                  <TextSection title="Experiencia requerida" text={item.experience} />
+                  <TextSection title="Conocimientos técnicos" text={item.technicalKnowledge} />
+                </div>
               </div>
             </div>
 

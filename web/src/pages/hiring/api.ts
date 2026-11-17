@@ -28,6 +28,58 @@ export interface Hiring {
   progress: ProgressItem[]
   canDecide: boolean
   canCancel: boolean
+  candidateSummary: CandidateSummary
+  /** Solo en el detalle, y solo para RRHH y quien la pidió; si no, null. */
+  candidates: Candidate[] | null
+  canAddCandidates: boolean
+  canChooseCandidates: boolean
+}
+
+export type CandidateSource = 'portal' | 'correo' | 'recomendacion' | 'bolsa_trabajo' | 'otro'
+export type CandidateStatus = 'pending' | 'shortlisted' | 'discarded'
+
+export interface CandidateSummary {
+  total: number
+  pending: number
+  shortlisted: number
+  discarded: number
+}
+
+/** Candidato vinculado a una vacante, con su estado en ella. */
+export interface Candidate {
+  linkId: number
+  candidateId: number
+  fullName: string
+  email: string | null
+  phone: string | null
+  education: string | null
+  experience: string | null
+  source: CandidateSource
+  notes: string | null
+  status: CandidateStatus
+  addedByName: string
+  addedAt: string
+  decidedByName: string | null
+  decidedAt: string | null
+  discardReason: string | null
+}
+
+export interface TalentMatch {
+  id: number
+  fullName: string
+  email: string | null
+  phone: string | null
+  education: string | null
+}
+
+export interface CandidateInput {
+  fullName: string
+  email: string
+  phone: string
+  education: string
+  experience: string
+  source: CandidateSource | ''
+  notes: string
 }
 
 export interface HiringOptions {
@@ -55,6 +107,41 @@ export const REASON_LABELS: Record<HiringReason, string> = {
   sustitucion: 'Sustitución',
   incremento_actividad: 'Incremento de actividad',
   cobertura_vacaciones: 'Cobertura de vacaciones',
+}
+
+export const SOURCE_LABELS: Record<CandidateSource, string> = {
+  portal: 'Portal de postulantes',
+  correo: 'Correo',
+  recomendacion: 'Recomendación',
+  bolsa_trabajo: 'Bolsa de trabajo',
+  otro: 'Otro',
+}
+
+/** Orígenes que RRHH elige a mano. */
+export const MANUAL_SOURCES: CandidateSource[] = ['correo', 'recomendacion', 'bolsa_trabajo', 'otro']
+
+export const CANDIDATE_STATUS_LABELS: Record<CandidateStatus, string> = {
+  pending: 'Sin revisar',
+  shortlisted: 'Pasa a evaluación',
+  discarded: 'Descartado',
+}
+
+export const CANDIDATE_STATUS_STYLES: Record<CandidateStatus, string> = {
+  pending: 'bg-amber-100 text-amber-800',
+  shortlisted: 'bg-green-100 text-green-800',
+  discarded: 'bg-gray-200 text-gray-700',
+}
+
+/** «3 candidatos · 1 en evaluación». */
+export function summaryLabel(summary: CandidateSummary): string {
+  if (summary.total === 0) return 'Sin candidatos aún'
+  return [
+    summary.total === 1 ? '1 candidato' : `${summary.total} candidatos`,
+    summary.shortlisted > 0 ? `${summary.shortlisted} en evaluación` : null,
+    summary.pending > 0 ? `${summary.pending} sin revisar` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 export const CONTRACT_LABELS: Record<ContractType, string> = { indefinido: 'Indefinido', proyecto: 'Por proyecto' }
@@ -97,4 +184,12 @@ export const hiringApi = {
   approve: (id: number, comment: string) => apiPost<Hiring>(`/api/hiring/${id}/approve`, { comment }),
   reject: (id: number, reason: string) => apiPost<Hiring>(`/api/hiring/${id}/reject`, { reason }),
   cancel: (id: number) => apiPost<Hiring>(`/api/hiring/${id}/cancel`),
+  searchTalent: (id: number, term: string) => apiGet<TalentMatch[]>(`/api/hiring/${id}/talent?q=${encodeURIComponent(term)}`),
+  linkCandidate: (id: number, candidateId: number) => apiPost<Hiring>(`/api/hiring/${id}/candidates`, { candidateId }),
+  addCandidate: (id: number, candidate: CandidateInput) => apiPost<Hiring>(`/api/hiring/${id}/candidates`, { candidate }),
+  removeCandidate: (id: number, linkId: number) => apiPost<Hiring>(`/api/hiring/${id}/candidates/${linkId}/remove`),
+  shortlist: (id: number, linkId: number) => apiPost<Hiring>(`/api/hiring/${id}/candidates/${linkId}/shortlist`),
+  discard: (id: number, linkId: number, reason: string) =>
+    apiPost<Hiring>(`/api/hiring/${id}/candidates/${linkId}/discard`, { reason }),
+  undoChoice: (id: number, linkId: number) => apiPost<Hiring>(`/api/hiring/${id}/candidates/${linkId}/undo`),
 }

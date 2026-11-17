@@ -1,7 +1,17 @@
 import type { ReactNode } from 'react'
 import { formatDate } from '../shared/format.ts'
 import { ListRow, ProgressSteps } from '../shared/requests.tsx'
-import { positionsLabel, STAGE_LABELS, STAGE_STYLES, type Hiring, type HiringStage } from './api.ts'
+import {
+  CANDIDATE_STATUS_LABELS,
+  CANDIDATE_STATUS_STYLES,
+  positionsLabel,
+  STAGE_LABELS,
+  STAGE_STYLES,
+  summaryLabel,
+  type CandidateStatus,
+  type Hiring,
+  type HiringStage,
+} from './api.ts'
 
 // Piezas de Contratación. Las comunes a todas las solicitudes están en ../shared/requests.tsx.
 
@@ -28,7 +38,15 @@ export function StageBadge({ stage }: { stage: HiringStage }) {
   )
 }
 
-/** Fila de una lista de vacantes: abre su detalle. */
+export function CandidateStatusBadge({ status }: { status: CandidateStatus }) {
+  return (
+    <span className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${CANDIDATE_STATUS_STYLES[status]}`}>
+      {CANDIDATE_STATUS_LABELS[status]}
+    </span>
+  )
+}
+
+/** Fila de una lista de vacantes: abre su detalle. En las autorizadas, cómo van los candidatos. */
 export function HiringRow({ item, showRequester = false }: { item: Hiring; showRequester?: boolean }) {
   return (
     <ListRow
@@ -44,7 +62,11 @@ export function HiringRow({ item, showRequester = false }: { item: Hiring; showR
         .join(' · ')}
       right={<StageBadge stage={item.stage} />}
     >
-      <ProgressSteps progress={item.progress} />
+      {item.stage === 'authorized' ? (
+        <p className="text-xs font-medium text-muted">{summaryLabel(item.candidateSummary)}</p>
+      ) : (
+        <ProgressSteps progress={item.progress} />
+      )}
     </ListRow>
   )
 }

@@ -134,3 +134,62 @@ export function canCreate(roles: readonly Role[]): boolean {
 export function seesAll(roles: readonly Role[]): boolean {
   return isHr(roles) || roles.includes('direccion')
 }
+
+// --- Candidatos (etapa 2) ---
+
+/** Origen elegible a mano. 'portal' lo pondrá Recepción de CVs. */
+export const CANDIDATE_SOURCES = ['correo', 'recomendacion', 'bolsa_trabajo', 'otro'] as const
+export type CandidateSource = (typeof CANDIDATE_SOURCES)[number] | 'portal'
+export type CandidateStatus = 'pending' | 'shortlisted' | 'discarded'
+
+export interface CandidateInput {
+  fullName: string
+  email: string | null
+  phone: string | null
+  education: string | null
+  experience: string | null
+  source: CandidateSource
+  notes: string | null
+}
+
+/** Vincular a una vacante: un candidato que ya está en el banco o uno nuevo. */
+export type AddCandidateInput = { candidateId: number } | { candidate: CandidateInput }
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const PHONE = /^\+?[\d\s()-]{7,20}$/
+
+export function parseCandidate(body: unknown): CandidateInput {
+  const data = objectOf(body)
+  const fullName = requiredText(data.fullName, 'Indica el nombre del candidato', 200)
+  const email = optionalText(data.email, 254)?.toLowerCase() ?? null
+  const phone = optionalText(data.phone, 20)
+  if (!email && !phone) throw new HiringError(400, 'Indica al menos un medio de contacto: correo o teléfono')
+  if (email && !EMAIL.test(email)) throw new HiringError(400, 'El correo no es válido')
+  if (phone && !PHONE.test(phone)) throw new HiringError(400, 'El teléfono no es válido')
+  if (typeof data.source !== 'string' || !CANDIDATE_SOURCES.includes(data.source as (typeof CANDIDATE_SOURCES)[number])) {
+    throw new HiringError(400, 'Elige de dónde llegó el candidato')
+  }
+  return {
+    fullName,
+    email,
+    phone,
+    education: optionalText(data.education, 500),
+    experience: optionalText(data.experience, 1000),
+    source: data.source as CandidateSource,
+    notes: optionalText(data.notes, 1000),
+  }
+}
+
+export function parseAddCandidate(body: unknown): AddCandidateInput {
+  const data = objectOf(body)
+  if (data.candidateId !== undefined) {
+    if (!positiveId(data.candidateId)) throw new HiringError(400, 'El candidato no es válido')
+    return { candidateId: data.candidateId }
+  }
+  return { candidate: parseCandidate(data.candidate) }
+}
+
+/** Ven los candidatos de una vacante RRHH y quien la pidió. Dirección, solo la vacante y su estado. */
+export function canSeeCandidates(roles: readonly Role[], isRequester: boolean): boolean {
+  return isHr(roles) || isRequester
+}

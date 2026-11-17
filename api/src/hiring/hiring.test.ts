@@ -8,7 +8,18 @@ import { DEV_USER_HEADER } from '../auth/middleware.js'
 import { loadConfig } from '../config/env.js'
 import { closePool, getPool } from '../db/pool.js'
 import { testDb } from '../db/testSetup.js'
-import { canCreate, canUseModule, folioOf, minStartDate, parseHiring, seesAll, stageOf } from './rules.js'
+import {
+  canCreate,
+  canSeeCandidates,
+  canUseModule,
+  folioOf,
+  minStartDate,
+  parseAddCandidate,
+  parseCandidate,
+  parseHiring,
+  seesAll,
+  stageOf,
+} from './rules.js'
 import { createHiringService } from './service.js'
 
 const MX = 'America/Mexico_City'
@@ -62,6 +73,34 @@ describe('reglas de contratación', () => {
     expect(seesAll(['colaborador', 'supervisor'])).toBe(false)
     expect(seesAll(['colaborador', 'direccion'])).toBe(true)
   })
+
+  it('candidato: nombre, al menos un medio de contacto válido y origen', () => {
+    const candidate = { fullName: ' Ana Pérez ', email: ' Ana@Example.test ', source: 'correo' }
+    expect(parseCandidate(candidate)).toEqual({
+      fullName: 'Ana Pérez',
+      email: 'ana@example.test',
+      phone: null,
+      education: null,
+      experience: null,
+      source: 'correo',
+      notes: null,
+    })
+    expect(parseCandidate({ fullName: 'Luis', phone: '+52 662 123 4567', source: 'otro' }).phone).toBe('+52 662 123 4567')
+    expect(() => parseCandidate({ fullName: 'Luis', source: 'otro' })).toThrow('medio de contacto')
+    expect(() => parseCandidate({ ...candidate, email: 'no-es-correo' })).toThrow('correo')
+    expect(() => parseCandidate({ ...candidate, phone: 'abc' })).toThrow('teléfono')
+    expect(() => parseCandidate({ ...candidate, source: 'portal' })).toThrow('dónde llegó')
+    expect(() => parseCandidate({ ...candidate, fullName: '' })).toThrow('nombre')
+    expect(parseAddCandidate({ candidateId: 4 })).toEqual({ candidateId: 4 })
+    expect(() => parseAddCandidate({ candidateId: 'x' })).toThrow()
+  })
+
+  it('ven los candidatos RRHH y quien pidió la vacante; Dirección, no', () => {
+    expect(canSeeCandidates(['colaborador', 'rrhh'], false)).toBe(true)
+    expect(canSeeCandidates(['colaborador', 'supervisor'], true)).toBe(true)
+    expect(canSeeCandidates(['colaborador', 'supervisor'], false)).toBe(false)
+    expect(canSeeCandidates(['colaborador', 'direccion'], false)).toBe(false)
+  })
 })
 
 // Contra la base de datos LOCAL; se omite donde no hay (ver testSetup.ts).
@@ -106,7 +145,9 @@ describe.skipIf(!db)('Solicitudes de contratación', () => {
     const pool = await getPool(dbConfig)
     const mine = `SELECT id FROM employees WHERE email LIKE '%-${tag}@example.test'`
     await pool.request().query(`
+      DELETE FROM hiring_candidates WHERE hiring_request_id IN (SELECT id FROM hiring_requests WHERE requested_by IN (${mine}));
       DELETE FROM hiring_requests WHERE requested_by IN (${mine});
+      DELETE FROM talent_candidates WHERE created_by IN (${mine});
       DELETE FROM approval_actions WHERE request_id IN (SELECT id FROM approval_requests WHERE requester_id IN (${mine}));
       DELETE FROM approval_requests WHERE requester_id IN (${mine});
       DELETE FROM employees WHERE email LIKE '%-${tag}@example.test';`)
@@ -164,6 +205,81 @@ describe.skipIf(!db)('Solicitudes de contratación', () => {
     await expect(service.listAll(actors.other!)).rejects.toThrow()
     expect((await service.listAll(actors.dir!)).some((item) => item.id === created.id)).toBe(true)
     expect((await service.listAll(actors.hr!)).some((item) => item.id === created.id)).toBe(true)
+  })
+
+  describe('candidatos', () => {
+    const authorize = async (actor: Actor) => {
+      const created = await service.create(actor, input, MX)
+      await service.approve(actors.hr!, created.id, null)
+      await service.approve(actors.dir!, created.id, null)
+      return created.id
+    }
+    const newCandidate = (name: string) =>
+      parseAddCandidate({ candidate: { fullName: `${name} ${tag}`, email: `${name}-${tag}@example.test`, source: 'correo' } })
+
+    it('solo se vinculan a vacantes autorizadas y solo RRHH los vincula', async () => {
+      const pending = await service.create(actors.boss!, input, MX)
+      await expect(service.addCandidate(actors.hr!, pending.id, newCandidate('temprano'))).rejects.toThrow('autorizada')
+      const id = await authorize(actors.boss!)
+      await expect(service.addCandidate(actors.boss!, id, newCandidate('jefe'))).rejects.toThrow('Solo RRHH')
+    })
+
+    it('flujo: RRHH vincula, el responsable elige, descarta con motivo y deshace', async () => {
+      const id = await authorize(actors.boss!)
+      const withOne = await service.addCandidate(actors.hr!, id, newCandidate('ana'))
+      expect(withOne.canAddCandidates).toBe(true)
+      const withTwo = await service.addCandidate(actors.hr!, id, newCandidate('luis'))
+      expect(withTwo.candidateSummary).toEqual({ total: 2, pending: 2, shortlisted: 0, discarded: 0 })
+      const [ana, luis] = withTwo.candidates!
+
+      // El responsable los ve en cuanto RRHH los vincula; Dirección solo ve la vacante y el resumen.
+      const bossView = await service.get(actors.boss!, id)
+      expect(bossView.candidates?.map((item) => item.fullName)).toEqual([`ana ${tag}`, `luis ${tag}`])
+      expect(bossView.canChooseCandidates).toBe(true)
+      const dirView = await service.get(actors.dir!, id)
+      expect(dirView.candidates).toBeNull()
+      expect(dirView.candidateSummary.total).toBe(2)
+
+      // Solo elige quien la pidió: ni RRHH ni otro responsable.
+      await expect(service.shortlist(actors.hr!, id, ana!.linkId)).rejects.toThrow('Solo quien pidió')
+      await expect(service.shortlist(actors.other!, id, ana!.linkId)).rejects.toThrow('Solo quien pidió')
+
+      await service.shortlist(actors.boss!, id, ana!.linkId)
+      const discarded = await service.discard(actors.boss!, id, luis!.linkId, 'Sin experiencia en subestaciones')
+      expect(discarded.candidateSummary).toEqual({ total: 2, pending: 0, shortlisted: 1, discarded: 1 })
+      expect(discarded.candidates![1]).toMatchObject({ status: 'discarded', discardReason: 'Sin experiencia en subestaciones' })
+
+      // Ya revisado: RRHH no lo puede quitar; el responsable deshace y entonces sí.
+      await expect(service.removeCandidate(actors.hr!, id, luis!.linkId)).rejects.toThrow('Ya se revisó')
+      const undone = await service.undoChoice(actors.boss!, id, luis!.linkId)
+      expect(undone.candidates![1]).toMatchObject({ status: 'pending', discardReason: null, decidedByName: null })
+      const removed = await service.removeCandidate(actors.hr!, id, luis!.linkId)
+      expect(removed.candidateSummary.total).toBe(1)
+    })
+
+    it('el banco no repite correos; un candidato existente se vincula a otra vacante', async () => {
+      const first = await authorize(actors.boss!)
+      const second = await authorize(actors.boss!)
+      await service.addCandidate(actors.hr!, first, newCandidate('eva'))
+      await expect(service.addCandidate(actors.hr!, second, newCandidate('eva'))).rejects.toThrow('Banco de Talentos')
+
+      const found = await service.searchTalent(actors.hr!, second, `eva ${tag}`)
+      expect(found).toHaveLength(1)
+      // En la vacante donde ya está, no sale en la búsqueda.
+      expect(await service.searchTalent(actors.hr!, first, `eva ${tag}`)).toHaveLength(0)
+      await expect(service.searchTalent(actors.boss!, second, 'eva')).rejects.toThrow('Solo RRHH')
+
+      const linked = await service.addCandidate(actors.hr!, second, { candidateId: found[0]!.id })
+      expect(linked.candidates?.[0]?.fullName).toBe(`eva ${tag}`)
+      await expect(service.addCandidate(actors.hr!, second, { candidateId: found[0]!.id })).rejects.toThrow('ya está en esta vacante')
+    })
+
+    it('un candidato de otra vacante no se puede tocar desde esta', async () => {
+      const first = await authorize(actors.boss!)
+      const second = await authorize(actors.boss!)
+      const view = await service.addCandidate(actors.hr!, first, newCandidate('mia'))
+      await expect(service.shortlist(actors.boss!, second, view.candidates![0]!.linkId)).rejects.toThrow('no encontrado')
+    })
   })
 
   it('por HTTP, el colaborador no tiene acceso al módulo', async () => {

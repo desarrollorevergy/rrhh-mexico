@@ -5,14 +5,17 @@ import type { Actor } from '../auth/employee.js'
 import type { DbConfig } from '../config/env.js'
 import { getPool } from '../db/pool.js'
 import { localParts } from '../timesheet/shift.js'
+import { createCandidateRepository, type CandidateSummary, type CandidateView, type TalentMatch } from './candidates.js'
 import {
   canCreate,
+  canSeeCandidates,
   folioOf,
   HiringError,
   isHr,
   minStartDate,
   seesAll,
   stageOf,
+  type AddCandidateInput,
   type ContractType,
   type DateKey,
   type HiringInput,
@@ -20,8 +23,8 @@ import {
   type HiringStage,
 } from './rules.js'
 
-// Solicitudes de contratación (módulo 02), etapa 1: la vacante y su aprobación (RRHH → Dirección).
-// El estado y el historial viven en el motor de aprobaciones.
+// Solicitudes de contratación (módulo 02): la vacante, su aprobación (RRHH → Dirección) y sus
+// candidatos. El estado y el historial de la aprobación viven en el motor de aprobaciones.
 
 export const HIRING_TYPE = 'hiring_request'
 
@@ -58,7 +61,17 @@ export interface HiringView {
   progress: ProgressItem[]
   canDecide: boolean
   canCancel: boolean
+  /** Cuántos candidatos hay y en qué estado. Lo ve también Dirección: no lleva datos personales. */
+  candidateSummary: CandidateSummary
+  /** Solo en el detalle, y solo para RRHH y quien la pidió; si no, null. */
+  candidates: CandidateView[] | null
+  /** RRHH vincula candidatos a una vacante autorizada. */
+  canAddCandidates: boolean
+  /** Quien la pidió elige quién pasa a evaluación. */
+  canChooseCandidates: boolean
 }
+
+const EMPTY_SUMMARY: CandidateSummary = { total: 0, pending: 0, shortlisted: 0, discarded: 0 }
 
 export interface HiringOptions {
   minDate: DateKey
@@ -171,6 +184,7 @@ export interface HiringServiceOptions {
 export function createHiringService(options: HiringServiceOptions) {
   const { db, approvals } = options
   const now = options.now ?? (() => new Date())
+  const candidatesRepo = createCandidateRepository(db)
 
   async function loadRows(where: string, bind: (request: sql.Request) => sql.Request = (r) => r): Promise<Row[]> {
     const pool = await getPool(db)
@@ -195,7 +209,13 @@ export function createHiringService(options: HiringServiceOptions) {
     return map
   }
 
-  function toView(row: Row, actions: ActionEntry[], actor: Actor): HiringView {
+  function toView(
+    row: Row,
+    actions: ActionEntry[],
+    actor: Actor,
+    summary: CandidateSummary,
+    candidates: CandidateView[] | null,
+  ): HiringView {
     const stage = stageOf(row.approvalStatus, row.currentStep)
     const decided = actions.some((entry) => entry.action === 'approved' || entry.action === 'rejected')
     const hr = isHr(actor.roles)
@@ -225,12 +245,17 @@ export function createHiringService(options: HiringServiceOptions) {
       progress: buildProgress(row, actions),
       canDecide,
       canCancel: own && stage === 'pending_hr' && !decided,
+      candidateSummary: summary,
+      candidates,
+      canAddCandidates: stage === 'authorized' && hr,
+      canChooseCandidates: stage === 'authorized' && own,
     }
   }
 
   async function views(rows: Row[], actor: Actor): Promise<HiringView[]> {
     const actions = await loadActions(rows.map((row) => row.approvalId))
-    return rows.map((row) => toView(row, actions.get(row.approvalId) ?? [], actor))
+    const summaries = await candidatesRepo.summaries(rows.map((row) => row.id))
+    return rows.map((row) => toView(row, actions.get(row.approvalId) ?? [], actor, summaries.get(row.id) ?? EMPTY_SUMMARY, null))
   }
 
   async function rowById(id: number): Promise<Row> {
@@ -239,9 +264,38 @@ export function createHiringService(options: HiringServiceOptions) {
     return row
   }
 
+  /** Detalle: con la lista de candidatos si a quien consulta le toca verlos. */
   async function viewById(id: number, actor: Actor): Promise<HiringView> {
-    const [view] = await views([await rowById(id)], actor)
-    return view!
+    const row = await rowById(id)
+    const actions = await loadActions([row.approvalId])
+    const summaries = await candidatesRepo.summaries([id])
+    const candidates = canSeeCandidates(actor.roles, row.requestedBy === actor.employeeId) ? await candidatesRepo.listFor(id) : null
+    return toView(row, actions.get(row.approvalId) ?? [], actor, summaries.get(id) ?? EMPTY_SUMMARY, candidates)
+  }
+
+  /** Vacante abierta (autorizada) o error. */
+  async function openRow(id: number): Promise<Row> {
+    const row = await rowById(id)
+    if (row.approvalStatus !== 'approved') throw new HiringError(409, 'La vacante aún no está autorizada por Dirección')
+    return row
+  }
+
+  /** El vínculo candidato–vacante, comprobando que sea de esta vacante. */
+  async function linkOf(hiringId: number, linkId: number) {
+    const link = await candidatesRepo.getLink(linkId)
+    if (!link || link.hiringRequestId !== hiringId) throw new HiringError(404, 'Candidato no encontrado en esta vacante')
+    return link
+  }
+
+  /** Solo quien pidió la vacante elige. */
+  async function chooserRow(actor: Actor, id: number): Promise<Row> {
+    const row = await openRow(id)
+    if (row.requestedBy !== actor.employeeId) throw new HiringError(403, 'Solo quien pidió la vacante elige a los candidatos')
+    return row
+  }
+
+  function requireHr(actor: Actor) {
+    if (!isHr(actor.roles)) throw new HiringError(403, 'Solo RRHH gestiona el Banco de Talentos')
   }
 
   const minDate = (timeZone: string): DateKey => minStartDate(localParts(now(), timeZone).date)
@@ -355,6 +409,64 @@ export function createHiringService(options: HiringServiceOptions) {
       const view = await viewById(id, actor)
       if (!view.canCancel) throw new HiringError(409, 'Ya no se puede cancelar: RRHH ya la trató')
       await translating(() => approvals.cancel(row.approvalId, actor))
+      return viewById(id, actor)
+    },
+
+    /** RRHH busca en el Banco de Talentos candidatos para la vacante. */
+    async searchTalent(actor: Actor, id: number, term: string): Promise<TalentMatch[]> {
+      requireHr(actor)
+      const clean = term.trim()
+      if (clean.length < 2) return []
+      return candidatesRepo.search(clean.slice(0, 100), id)
+    },
+
+    /** RRHH vincula a la vacante un candidato del banco o uno nuevo, que entra al banco. */
+    async addCandidate(actor: Actor, id: number, input: AddCandidateInput): Promise<HiringView> {
+      requireHr(actor)
+      await openRow(id)
+      let candidateId: number
+      if ('candidateId' in input) {
+        if (!(await candidatesRepo.candidateExists(input.candidateId))) throw new HiringError(404, 'El candidato no existe')
+        candidateId = input.candidateId
+      } else {
+        candidateId = await candidatesRepo.createCandidate(input.candidate, actor.employeeId)
+      }
+      await candidatesRepo.link(id, candidateId, actor.employeeId)
+      return viewById(id, actor)
+    },
+
+    /** RRHH desvincula un candidato que aún no se ha revisado. Sigue en el banco. */
+    async removeCandidate(actor: Actor, id: number, linkId: number): Promise<HiringView> {
+      requireHr(actor)
+      await openRow(id)
+      const link = await linkOf(id, linkId)
+      if (link.status !== 'pending') throw new HiringError(409, 'Ya se revisó: no se puede quitar de la vacante')
+      await candidatesRepo.unlink(linkId)
+      return viewById(id, actor)
+    },
+
+    /** Quien pidió la vacante: pasa a evaluación. */
+    async shortlist(actor: Actor, id: number, linkId: number): Promise<HiringView> {
+      await chooserRow(actor, id)
+      await linkOf(id, linkId)
+      await candidatesRepo.setStatus(linkId, 'shortlisted', actor.employeeId, null)
+      return viewById(id, actor)
+    },
+
+    /** Quien pidió la vacante: descarta, con motivo. */
+    async discard(actor: Actor, id: number, linkId: number, reason: string): Promise<HiringView> {
+      await chooserRow(actor, id)
+      await linkOf(id, linkId)
+      await candidatesRepo.setStatus(linkId, 'discarded', actor.employeeId, reason)
+      return viewById(id, actor)
+    },
+
+    /** Quien pidió la vacante deshace su decisión: el candidato vuelve a «sin revisar». */
+    async undoChoice(actor: Actor, id: number, linkId: number): Promise<HiringView> {
+      await chooserRow(actor, id)
+      const link = await linkOf(id, linkId)
+      if (link.status === 'pending') throw new HiringError(409, 'Este candidato aún no se ha revisado')
+      await candidatesRepo.setStatus(linkId, 'pending', actor.employeeId, null)
       return viewById(id, actor)
     },
   }
