@@ -26,11 +26,12 @@ const REQUEST_TYPES: Record<string, RequestTypeDef> = {
     allowCancel: false,
   },
   // Módulo 02: visto bueno de RRHH y autorización final de Dirección. El rechazo es definitivo.
+  // Quien la pidió la puede cancelar mientras nadie la haya tratado (lo limita el módulo).
   hiring_request: {
     label: 'Solicitud de contratación',
     steps: [step(role('rrhh')), step(role('direccion'))],
     allowResubmit: false,
-    allowCancel: false,
+    allowCancel: true,
   },
   // Módulo 08: supervisor y después RRHH, también la incapacidad. El rechazo es definitivo y el
   // colaborador puede cancelar mientras está pendiente. Quien no tiene supervisor va directo a

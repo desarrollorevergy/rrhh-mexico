@@ -312,6 +312,38 @@ El usuario revisó las etapas 2 a 4 en el navegador y las dio por buenas el 2026
 
 También quedan pendientes los avisos por correo (supervisor, RRHH y colaborador): solo existe el punto de enganche.
 
+## Módulo 02 — Contratación (en curso desde el 2026-11-17)
+
+### Reglas confirmadas (2026-11-17)
+
+- **Flujo:** el responsable pide la vacante → RRHH da el visto bueno → Dirección la autoriza; solo entonces queda abierta. Después: candidatos, evaluación técnica y contratación.
+- **Quién la crea:** el responsable (quien tiene gente a su cargo) y RRHH. Quién ve qué: el responsable, las suyas; RRHH y Dirección, todas; el colaborador no tiene acceso.
+- **Datos:** puesto (texto libre por ahora; más adelante se enlaza a Perfiles de Puesto para traer los requisitos), departamento (catálogo), analítica (catálogo; pasará a la ficha del contratado), número de plazas, motivo, tipo de contrato, fecha de ingreso y requisitos (escolaridad, experiencia y conocimientos técnicos, obligatorios).
+- **Motivo:** Nuevo, Sustitución, Incremento de actividad o Cobertura de vacaciones. En «Sustitución» no se indica a quién se sustituye.
+- **Tipo de contrato:** indefinido o por proyecto.
+- **Fecha de ingreso:** al menos 14 días naturales después de la solicitud.
+- **Rechazo:** RRHH o Dirección, con motivo obligatorio; es definitivo. Al aprobar, el comentario es opcional.
+- **Cancelar:** quien la creó puede cancelarla mientras nadie la haya tratado aún.
+- **Candidatos:** entran a mano (RRHH) y, más adelante, desde Recepción de CVs (módulo 04). Por ahora sin adjuntos.
+- **Evaluación técnica:** mientras no haya integración con Microsoft Forms, RRHH anota el resultado a mano, con el enlace al formulario.
+- **Contratación:** se crea la ficha del contratado; el número de empleado y el correo de empresa se pueden capturar en ese momento o después.
+- **Varias plazas:** la vacante se cierra sola al cubrir todas.
+- **Aplicado sin confirmar expresamente:** folio `SC-0001` (como la Power App); máximo 50 plazas; Dirección no pide vacantes (solo autoriza); el departamento de quien pide se propone por defecto; el administrador no decide sobre una vacante que él mismo pidió, salvo con «Ver como RRHH/Dirección».
+
+### Cómo está implementado
+
+- **Datos:** migración `012_hiring_requests.sql` (`hiring_requests`). Estado e historial en el motor (`hiring_request`: RRHH → Dirección, cancelable; el módulo solo deja cancelar si nadie la ha tratado).
+- **API** (`api/src/hiring/`): reglas puras en `rules.ts`, lógica y seguimiento (Solicitud → RRHH → Dirección → Vacante abierta) en `service.ts`, rutas `/api/hiring` en `routes.ts`: `options`, crear, `mine`, `all`, `:id`, `:id/approve` (comentario opcional), `:id/reject` (motivo), `:id/cancel`. El colaborador sin otro rol recibe 403 en todo el módulo.
+- **Front** (`web/src/pages/hiring/`): `/contratacion` lleva a la primera pantalla del rol; «Mis solicitudes» (panel con contadores; + `/contratacion/nueva`) y «Revisión» (RRHH y Dirección). Cada fila abre `/contratacion/:id` con datos, requisitos, acciones y seguimiento.
+- **Piezas comunes de solicitudes:** `web/src/pages/shared/requests.tsx` (fila de lista, seguimiento compacto y línea de tiempo, secciones del detalle) y `shared/format.ts`. Las usan Bajas y Contratación; usarlas en los módulos nuevos.
+
+### Etapas
+
+1. Solicitud y aprobaciones (RRHH → Dirección) — **hecha el 2026-11-17**, con pruebas; el usuario la revisó en el navegador y la dio por buena.
+2. Candidatos: RRHH los registra (a mano; después también desde Recepción de CVs) y el responsable elige quién pasa a evaluación.
+3. Evaluación técnica: resultado a mano con enlace a Microsoft Forms.
+4. Contratación: elegir ganador, crear la ficha y cerrar la vacante al cubrir las plazas.
+
 ## Módulo 03 — Solicitudes de Baja (en curso desde el 2026-11-17)
 
 ### Reglas confirmadas (2026-11-17)

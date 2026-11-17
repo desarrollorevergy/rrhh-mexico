@@ -1,0 +1,363 @@
+import sql from 'mssql'
+import type { ApprovalService } from '../approvals/service.js'
+import { ApprovalError, type ApprovalStatus } from '../approvals/types.js'
+import type { Actor } from '../auth/employee.js'
+import type { DbConfig } from '../config/env.js'
+import { getPool } from '../db/pool.js'
+import { localParts } from '../timesheet/shift.js'
+import {
+  canCreate,
+  folioOf,
+  HiringError,
+  isHr,
+  minStartDate,
+  seesAll,
+  stageOf,
+  type ContractType,
+  type DateKey,
+  type HiringInput,
+  type HiringReason,
+  type HiringStage,
+} from './rules.js'
+
+// Solicitudes de contratación (módulo 02), etapa 1: la vacante y su aprobación (RRHH → Dirección).
+// El estado y el historial viven en el motor de aprobaciones.
+
+export const HIRING_TYPE = 'hiring_request'
+
+export type ProgressState = 'done' | 'current' | 'pending' | 'rejected' | 'skipped'
+
+export interface ProgressItem {
+  key: 'created' | 'rrhh' | 'direction' | 'open'
+  label: string
+  state: ProgressState
+  byName: string | null
+  at: Date | null
+  /** Comentario al aprobar o motivo del rechazo. */
+  note: string | null
+}
+
+export interface HiringView {
+  id: number
+  folio: string
+  jobTitle: string
+  departmentId: number
+  departmentName: string
+  projectCode: string
+  projectName: string | null
+  positions: number
+  reason: HiringReason
+  contractType: ContractType
+  startDate: DateKey
+  education: string
+  experience: string
+  technicalKnowledge: string
+  requestedByName: string
+  createdAt: Date
+  stage: HiringStage
+  progress: ProgressItem[]
+  canDecide: boolean
+  canCancel: boolean
+}
+
+export interface HiringOptions {
+  minDate: DateKey
+  /** Departamento de quien pide: se propone por defecto. */
+  defaultDepartmentId: number | null
+  departments: { id: number; name: string }[]
+  projects: { id: number; code: string; name: string | null }[]
+}
+
+interface Row {
+  id: number
+  jobTitle: string
+  departmentId: number
+  departmentName: string
+  projectCode: string
+  projectName: string | null
+  positions: number
+  reason: HiringReason
+  contractType: ContractType
+  startDate: string
+  education: string
+  experience: string
+  technicalKnowledge: string
+  requestedBy: number
+  requestedByName: string
+  createdAt: Date
+  approvalId: number
+  approvalStatus: ApprovalStatus
+  currentStep: number
+}
+
+interface ActionEntry {
+  action: string
+  step: number | null
+  actorName: string
+  reason: string | null
+  at: Date
+}
+
+const SELECT = `
+  SELECT h.id, h.job_title AS jobTitle, h.department_id AS departmentId, d.name AS departmentName,
+         p.code AS projectCode, p.name AS projectName, h.positions, h.reason, h.contract_type AS contractType,
+         CONVERT(char(10), h.start_date, 23) AS startDate, h.education, h.experience,
+         h.technical_knowledge AS technicalKnowledge, h.requested_by AS requestedBy, rb.full_name AS requestedByName,
+         h.created_at AS createdAt, r.id AS approvalId, r.status AS approvalStatus, r.current_step AS currentStep
+  FROM hiring_requests AS h
+  JOIN approval_requests AS r ON r.id = h.approval_request_id
+  JOIN departments AS d ON d.id = h.department_id
+  JOIN projects AS p ON p.id = h.project_id
+  JOIN employees AS rb ON rb.id = h.requested_by`
+
+const APPROVAL_ERRORS: Partial<Record<ApprovalError['code'], [number, string]>> = {
+  not_allowed: [403, 'No te corresponde esta decisión'],
+  invalid_slot: [403, 'No te corresponde esta decisión'],
+  not_pending: [409, 'La solicitud ya no está pendiente'],
+  reason_required: [400, 'El motivo del rechazo es obligatorio'],
+}
+
+async function translating<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work()
+  } catch (error) {
+    if (error instanceof ApprovalError) {
+      const known = APPROVAL_ERRORS[error.code]
+      if (known) throw new HiringError(known[0], known[1])
+    }
+    throw error
+  }
+}
+
+/** Seguimiento: Solicitud → RRHH → Dirección → Vacante abierta. */
+export function buildProgress(row: Pick<Row, 'approvalStatus' | 'currentStep' | 'requestedByName' | 'createdAt'>, actions: ActionEntry[]): ProgressItem[] {
+  const status = row.approvalStatus
+  const item = (key: ProgressItem['key'], label: string, state: ProgressState, extra: Partial<ProgressItem> = {}): ProgressItem => ({
+    key,
+    label,
+    state,
+    byName: null,
+    at: null,
+    note: null,
+    ...extra,
+  })
+  const decision = (step: number) => actions.find((entry) => entry.step === step && (entry.action === 'approved' || entry.action === 'rejected'))
+  const stepItem = (key: 'rrhh' | 'direction', label: string, step: number) => {
+    const entry = decision(step)
+    if (entry) {
+      return item(key, label, entry.action === 'rejected' ? 'rejected' : 'done', { byName: entry.actorName, at: entry.at, note: entry.reason })
+    }
+    if (status !== 'pending') return item(key, label, 'skipped')
+    return item(key, label, row.currentStep === step ? 'current' : 'pending')
+  }
+  const authorized = decision(1)
+  return [
+    item('created', 'Solicitud', 'done', { byName: row.requestedByName, at: row.createdAt }),
+    stepItem('rrhh', 'RRHH', 0),
+    stepItem('direction', 'Dirección', 1),
+    item('open', 'Vacante abierta', status === 'approved' ? 'done' : status === 'pending' ? 'pending' : 'skipped', {
+      at: status === 'approved' ? (authorized?.at ?? null) : null,
+    }),
+  ]
+}
+
+export interface HiringServiceOptions {
+  db: DbConfig
+  approvals: ApprovalService
+  /** Reloj. Solo se cambia en las pruebas. */
+  now?: () => Date
+}
+
+export function createHiringService(options: HiringServiceOptions) {
+  const { db, approvals } = options
+  const now = options.now ?? (() => new Date())
+
+  async function loadRows(where: string, bind: (request: sql.Request) => sql.Request = (r) => r): Promise<Row[]> {
+    const pool = await getPool(db)
+    const result = await bind(pool.request()).query<Row>(`${SELECT} WHERE ${where} ORDER BY h.created_at DESC, h.id DESC`)
+    return result.recordset
+  }
+
+  async function loadActions(approvalIds: number[]): Promise<Map<number, ActionEntry[]>> {
+    const map = new Map<number, ActionEntry[]>()
+    if (approvalIds.length === 0) return map
+    const pool = await getPool(db)
+    // Los ids son enteros de la propia base de datos: se pueden poner en la consulta.
+    const result = await pool.request().query<ActionEntry & { requestId: number }>(`
+      SELECT a.request_id AS requestId, a.action, a.step, e.full_name AS actorName, a.reason, a.created_at AS at
+      FROM approval_actions AS a
+      JOIN employees AS e ON e.id = a.actor_id
+      WHERE a.request_id IN (${approvalIds.map((id) => Math.trunc(id)).join(', ')})
+      ORDER BY a.id`)
+    for (const { requestId, ...entry } of result.recordset) {
+      map.set(requestId, [...(map.get(requestId) ?? []), entry])
+    }
+    return map
+  }
+
+  function toView(row: Row, actions: ActionEntry[], actor: Actor): HiringView {
+    const stage = stageOf(row.approvalStatus, row.currentStep)
+    const decided = actions.some((entry) => entry.action === 'approved' || entry.action === 'rejected')
+    const hr = isHr(actor.roles)
+    const own = row.requestedBy === actor.employeeId
+    // El motor vuelve a comprobarlo; aquí solo se decide qué botones ofrecer.
+    const canDecide =
+      (stage === 'pending_hr' && hr && (!own || actor.roles.includes('rrhh'))) ||
+      (stage === 'pending_direction' && (actor.roles.includes('direccion') || (actor.roles.includes('admin') && !own)))
+    return {
+      id: row.id,
+      folio: folioOf(row.id),
+      jobTitle: row.jobTitle,
+      departmentId: row.departmentId,
+      departmentName: row.departmentName,
+      projectCode: row.projectCode,
+      projectName: row.projectName,
+      positions: row.positions,
+      reason: row.reason,
+      contractType: row.contractType,
+      startDate: row.startDate,
+      education: row.education,
+      experience: row.experience,
+      technicalKnowledge: row.technicalKnowledge,
+      requestedByName: row.requestedByName,
+      createdAt: row.createdAt,
+      stage,
+      progress: buildProgress(row, actions),
+      canDecide,
+      canCancel: own && stage === 'pending_hr' && !decided,
+    }
+  }
+
+  async function views(rows: Row[], actor: Actor): Promise<HiringView[]> {
+    const actions = await loadActions(rows.map((row) => row.approvalId))
+    return rows.map((row) => toView(row, actions.get(row.approvalId) ?? [], actor))
+  }
+
+  async function rowById(id: number): Promise<Row> {
+    const [row] = await loadRows('h.id = @id', (request) => request.input('id', sql.Int, id))
+    if (!row) throw new HiringError(404, 'Solicitud no encontrada')
+    return row
+  }
+
+  async function viewById(id: number, actor: Actor): Promise<HiringView> {
+    const [view] = await views([await rowById(id)], actor)
+    return view!
+  }
+
+  const minDate = (timeZone: string): DateKey => minStartDate(localParts(now(), timeZone).date)
+
+  return {
+    /** Catálogos del formulario y la primera fecha de ingreso admitida. */
+    async options(actor: Actor, timeZone: string): Promise<HiringOptions> {
+      const pool = await getPool(db)
+      const departments = await pool
+        .request()
+        .query<{ id: number; name: string }>('SELECT id, name FROM departments WHERE is_active = 1 ORDER BY name')
+      const projects = await pool
+        .request()
+        .query<{ id: number; code: string; name: string | null }>('SELECT id, code, name FROM projects WHERE is_active = 1 ORDER BY code')
+      const mine = await pool
+        .request()
+        .input('id', sql.Int, actor.employeeId)
+        .query<{ departmentId: number | null }>('SELECT department_id AS departmentId FROM employees WHERE id = @id')
+      return {
+        minDate: minDate(timeZone),
+        defaultDepartmentId: mine.recordset[0]?.departmentId ?? null,
+        departments: departments.recordset,
+        projects: projects.recordset,
+      }
+    },
+
+    async create(actor: Actor, input: HiringInput, timeZone: string): Promise<HiringView> {
+      if (!canCreate(actor.roles)) throw new HiringError(403, 'Solo los responsables y RRHH piden vacantes')
+      const first = minDate(timeZone)
+      if (input.startDate < first) {
+        throw new HiringError(400, `La fecha de ingreso debe ser al menos 2 semanas después de hoy (desde el ${first})`)
+      }
+      const pool = await getPool(db)
+      const valid = await pool
+        .request()
+        .input('departmentId', sql.Int, input.departmentId)
+        .input('projectId', sql.Int, input.projectId)
+        .query<{ departments: number; projects: number }>(`
+          SELECT (SELECT COUNT(*) FROM departments WHERE id = @departmentId AND is_active = 1) AS departments,
+                 (SELECT COUNT(*) FROM projects WHERE id = @projectId AND is_active = 1) AS projects`)
+      if (!valid.recordset[0]?.departments) throw new HiringError(400, 'El departamento no existe')
+      if (!valid.recordset[0]?.projects) throw new HiringError(400, 'La analítica no existe o está inactiva')
+
+      const inserted = await pool
+        .request()
+        .input('requestedBy', sql.Int, actor.employeeId)
+        .input('jobTitle', sql.NVarChar(100), input.jobTitle)
+        .input('departmentId', sql.Int, input.departmentId)
+        .input('projectId', sql.Int, input.projectId)
+        .input('positions', sql.Int, input.positions)
+        .input('reason', sql.NVarChar(30), input.reason)
+        .input('contractType', sql.NVarChar(20), input.contractType)
+        .input('startDate', sql.Date, input.startDate)
+        .input('education', sql.NVarChar(500), input.education)
+        .input('experience', sql.NVarChar(500), input.experience)
+        .input('technicalKnowledge', sql.NVarChar(1000), input.technicalKnowledge)
+        .query<{ id: number }>(`
+          INSERT INTO hiring_requests (requested_by, job_title, department_id, project_id, positions, reason,
+            contract_type, start_date, education, experience, technical_knowledge)
+          OUTPUT INSERTED.id
+          VALUES (@requestedBy, @jobTitle, @departmentId, @projectId, @positions, @reason,
+            @contractType, @startDate, @education, @experience, @technicalKnowledge)`)
+      const id = inserted.recordset[0]?.id
+      if (id === undefined) throw new Error('No se pudo crear la solicitud de contratación')
+
+      const approvalId = await approvals.create({ type: HIRING_TYPE, entityId: String(id), requesterId: actor.employeeId })
+      await pool
+        .request()
+        .input('id', sql.Int, id)
+        .input('approvalId', sql.Int, approvalId)
+        .query('UPDATE hiring_requests SET approval_request_id = @approvalId WHERE id = @id')
+      return viewById(id, actor)
+    },
+
+    /** Las que pidió quien consulta. */
+    async listMine(actor: Actor): Promise<HiringView[]> {
+      return views(await loadRows('h.requested_by = @actorId', (r) => r.input('actorId', sql.Int, actor.employeeId)), actor)
+    },
+
+    /** RRHH y Dirección: todas. */
+    async listAll(actor: Actor): Promise<HiringView[]> {
+      if (!seesAll(actor.roles)) throw new HiringError(403, 'No tienes acceso a todas las solicitudes')
+      return views(await loadRows('1 = 1'), actor)
+    },
+
+    /** Detalle: quien la pidió, RRHH y Dirección. A los demás se les responde como si no existiera. */
+    async get(actor: Actor, id: number): Promise<HiringView> {
+      const row = await rowById(id)
+      if (!seesAll(actor.roles) && row.requestedBy !== actor.employeeId) throw new HiringError(404, 'Solicitud no encontrada')
+      return viewById(id, actor)
+    },
+
+    /** RRHH da el visto bueno o Dirección autoriza; el comentario es opcional. */
+    async approve(actor: Actor, id: number, comment: string | null): Promise<HiringView> {
+      const row = await rowById(id)
+      await translating(() => approvals.decide(row.approvalId, actor, 'approve', comment ?? undefined))
+      return viewById(id, actor)
+    },
+
+    /** RRHH o Dirección rechazan, con motivo. Es definitivo. */
+    async reject(actor: Actor, id: number, reason: string): Promise<HiringView> {
+      const row = await rowById(id)
+      await translating(() => approvals.decide(row.approvalId, actor, 'reject', reason))
+      return viewById(id, actor)
+    },
+
+    /** Quien la pidió la cancela mientras nadie la haya tratado. */
+    async cancel(actor: Actor, id: number): Promise<HiringView> {
+      const row = await rowById(id)
+      if (row.requestedBy !== actor.employeeId) throw new HiringError(403, 'Solo quien la pidió puede cancelarla')
+      const view = await viewById(id, actor)
+      if (!view.canCancel) throw new HiringError(409, 'Ya no se puede cancelar: RRHH ya la trató')
+      await translating(() => approvals.cancel(row.approvalId, actor))
+      return viewById(id, actor)
+    },
+  }
+}
+
+export type HiringService = ReturnType<typeof createHiringService>

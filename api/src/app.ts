@@ -16,6 +16,8 @@ import { createPayrollService } from './timesheet/payroll.js'
 import { payrollRouter, timesheetRouter } from './timesheet/routes.js'
 import { createTimesheetService } from './timesheet/service.js'
 import { createTeamService } from './timesheet/team.js'
+import { hiringRouter } from './hiring/routes.js'
+import { createHiringService } from './hiring/service.js'
 import { terminationsRouter } from './terminations/routes.js'
 import { createTerminationService } from './terminations/service.js'
 
@@ -119,6 +121,7 @@ export function createApp(options: AppOptions = {}): Express {
         createAbsenceReviewService({ db: config.db, approvals }),
       ),
     )
+    app.use('/api/hiring', hiringRouter(config.db, createHiringService({ db: config.db, approvals })))
     app.use('/api/terminations', terminationsRouter(config.db, createTerminationService({ db: config.db, approvals })))
     app.use('/api/approvals', approvalsRouter(config, config.db, approvals))
   }

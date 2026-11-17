@@ -13,6 +13,11 @@ const AbsencesPage = lazy(() => import('./pages/absences/AbsencesPage.tsx'))
 const EmployeeFilePage = lazy(() => import('./pages/admin/EmployeeFilePage.tsx'))
 const EmployeeFormPage = lazy(() => import('./pages/admin/EmployeeFormPage.tsx'))
 const AdminPage = lazy(() => import('./pages/admin/AdminPage.tsx'))
+const HiringLayout = lazy(() => import('./pages/hiring/HiringLayout.tsx'))
+const HiringMinePage = lazy(() => import('./pages/hiring/MinePage.tsx'))
+const HiringNewPage = lazy(() => import('./pages/hiring/NewPage.tsx'))
+const HiringReviewPage = lazy(() => import('./pages/hiring/ReviewPage.tsx'))
+const HiringDetailPage = lazy(() => import('./pages/hiring/DetailPage.tsx'))
 const TerminationsLayout = lazy(() => import('./pages/terminations/TerminationsLayout.tsx'))
 const TerminationsMinePage = lazy(() => import('./pages/terminations/MinePage.tsx'))
 const TerminationsNewPage = lazy(() => import('./pages/terminations/NewPage.tsx'))
@@ -60,6 +65,19 @@ function App() {
               <Route index element={<AbsencesPage />} />
               <Route path="solicitudes" element={<AbsenceReviewPage />} />
               <Route path="saldos" element={<AbsenceBalancesPage />} />
+            </Route>
+            <Route
+              path="contratacion"
+              element={
+                <Suspense fallback={null}>
+                  <HiringLayout />
+                </Suspense>
+              }
+            >
+              <Route path="mias" element={<HiringMinePage />} />
+              <Route path="nueva" element={<HiringNewPage />} />
+              <Route path="revision" element={<HiringReviewPage />} />
+              <Route path=":id" element={<HiringDetailPage />} />
             </Route>
             <Route
               path="bajas"
