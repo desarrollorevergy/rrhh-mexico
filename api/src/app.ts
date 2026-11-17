@@ -16,6 +16,8 @@ import { createPayrollService } from './timesheet/payroll.js'
 import { payrollRouter, timesheetRouter } from './timesheet/routes.js'
 import { createTimesheetService } from './timesheet/service.js'
 import { createTeamService } from './timesheet/team.js'
+import { terminationsRouter } from './terminations/routes.js'
+import { createTerminationService } from './terminations/service.js'
 
 // Front compilado. La ruta vale igual en desarrollo (api/src, con tsx) y compilado
 // (api/dist): los dos están a dos niveles de la raíz del repo.
@@ -117,6 +119,7 @@ export function createApp(options: AppOptions = {}): Express {
         createAbsenceReviewService({ db: config.db, approvals }),
       ),
     )
+    app.use('/api/terminations', terminationsRouter(config.db, createTerminationService({ db: config.db, approvals })))
     app.use('/api/approvals', approvalsRouter(config, config.db, approvals))
   }
 

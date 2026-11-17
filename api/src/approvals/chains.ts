@@ -41,7 +41,24 @@ const REQUEST_TYPES: Record<string, RequestTypeDef> = {
     allowResubmit: false,
     allowCancel: true,
   },
+  // Módulo 03: Controlling y Almacén en paralelo (adeudos) y RRHH procesa. El despido pasa
+  // antes por Dirección: el módulo crea esa solicitud con TERMINATION_STEPS_DISMISSAL.
+  // El rechazo es definitivo; quien la creó la puede cancelar mientras está pendiente.
+  termination_request: {
+    label: 'Solicitud de baja',
+    steps: [step(role('controlling'), role('almacen')), step(role('rrhh'))],
+    allowResubmit: false,
+    allowCancel: true,
+  },
 }
+
+export const TERMINATION_TYPE = 'termination_request'
+/** Cadena de un despido: Dirección, después adeudos y RRHH. */
+export const TERMINATION_STEPS_DISMISSAL: ApprovalStep[] = [
+  step(role('direccion')),
+  step(role('controlling'), role('almacen')),
+  step(role('rrhh')),
+]
 
 export const ABSENCE_TYPE = 'absence_request'
 /** Cadena de una ausencia de quien no tiene supervisor: directa a RRHH. */

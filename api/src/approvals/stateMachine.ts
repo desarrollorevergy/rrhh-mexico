@@ -59,6 +59,16 @@ export function reject(state: ApprovalState, slot: number, reason: string | unde
   return { ...state, status: 'rejected' }
 }
 
+/**
+ * Rechazo fuera de turno: cualquier paso de una solicitud pendiente, con motivo. Quién puede
+ * hacerlo lo decide el módulo (en Bajas, RRHH).
+ */
+export function rejectAnyStep(state: ApprovalState, reason: string | undefined): ApprovalState {
+  if (state.status !== 'pending') throw new ApprovalError('not_pending')
+  if (!reason?.trim()) throw new ApprovalError('reason_required')
+  return { ...state, status: 'rejected' }
+}
+
 /** El solicitante corrige y reenvía: la cadena empieza de nuevo desde el primer paso. */
 export function resubmit(state: ApprovalState): ApprovalState {
   if (state.status !== 'rejected') throw new ApprovalError('not_rejected')

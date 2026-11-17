@@ -58,6 +58,8 @@ export const MODULES: AppModule[] = [
     icon: LogOut,
     path: '/bajas',
     available: false,
+    // El colaborador sin otro rol no tiene acceso (confirmado el 2026-11-17).
+    availableFor: ['supervisor', 'rrhh', 'direccion', 'controlling', 'almacen', 'it'],
   },
   {
     num: '04',

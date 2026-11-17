@@ -1,6 +1,6 @@
 import sql from 'mssql'
 import type { Actor } from '../auth/employee.js'
-import type { DbConfig } from '../config/env.js'
+import type { DbConfig, GroupRole } from '../config/env.js'
 import { getPool } from '../db/pool.js'
 import { getRequestType } from './chains.js'
 import { logNotifier, type ApprovalEvent, type ApprovalNotifier } from './notifications.js'
@@ -9,6 +9,7 @@ import {
   cancel,
   isApproverInChain,
   reject,
+  rejectAnyStep,
   resubmit,
   slotsFor,
   startApproval,
@@ -300,11 +301,29 @@ export function createApprovalService(options: ApprovalServiceOptions) {
       return result.recordset[0]
     },
 
-    /** Aprueba o rechaza. Solo puede hacerlo quien tiene una decisión pendiente en el paso actual. */
-    decide(id: number, actor: Actor, decision: 'approve' | 'reject', reason?: string): Promise<ApprovalRequestView> {
+    /**
+     * Aprueba o rechaza. Solo puede hacerlo quien tiene una decisión pendiente en el paso actual.
+     * `asRole` elige, en un paso con varios aprobadores, en nombre de cuál decide (Bajas:
+     * Controlling o Almacén); lo necesita el administrador, que encaja con todos.
+     */
+    decide(
+      id: number,
+      actor: Actor,
+      decision: 'approve' | 'reject',
+      reason?: string,
+      asRole?: GroupRole,
+    ): Promise<ApprovalRequestView> {
       return change(id, actor, async ({ state, relation, tx }) => {
         if (state.status !== 'pending') throw new ApprovalError('not_pending')
-        const slot = slotsFor(state, relation)[0]
+        const slots = slotsFor(state, relation)
+        const approvers = state.steps[state.currentStep]?.approvers ?? []
+        const slot =
+          asRole === undefined
+            ? slots[0]
+            : slots.find((candidate) => {
+                const spec = approvers[candidate]
+                return spec?.kind === 'role' && spec.role === asRole
+              })
         if (slot === undefined) throw new ApprovalError('not_allowed')
 
         const entry = { requestId: id, round: state.round, step: state.currentStep, slot, actorId: actor.employeeId }
@@ -319,6 +338,26 @@ export function createApprovalService(options: ApprovalServiceOptions) {
         // Mientras falten aprobadores del mismo paso no hay a quién avisar de nuevo.
         const event = outcome === 'approved' ? 'approved' : outcome === 'next_step' ? 'step_pending' : null
         return { state: next, event }
+      })
+    },
+
+    /**
+     * Rechazo en cualquier paso, sin ser el aprobador de turno (Bajas: RRHH rechaza en cualquier
+     * momento). El permiso lo comprueba el módulo que la llama; aquí solo se exige el motivo.
+     */
+    overrideReject(id: number, actor: Actor, reason: string): Promise<ApprovalRequestView> {
+      return change(id, actor, async ({ state, tx }) => {
+        const next = rejectAnyStep(state, reason)
+        await addAction(tx, {
+          requestId: id,
+          round: state.round,
+          step: state.currentStep,
+          slot: null,
+          actorId: actor.employeeId,
+          action: 'rejected',
+          reason: reason.trim(),
+        })
+        return { state: next, event: 'rejected' }
       })
     },
 

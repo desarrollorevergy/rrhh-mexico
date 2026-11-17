@@ -1,0 +1,222 @@
+import { ArrowLeft } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_BOX, INPUT, LABEL, messageOf } from '../admin/ui.ts'
+import {
+  formatDate,
+  projectLabel,
+  SURVEY_CRITERIA,
+  terminationsApi,
+  TYPE_LABELS,
+  type Candidate,
+  type Survey,
+  type TerminationType,
+} from './api.ts'
+import { CARD } from './parts.tsx'
+
+type Scores = Record<keyof Survey, number | null>
+const NO_SCORES: Scores = { quality: null, proactivity: null, attendance: null, teamwork: null, safety: null }
+
+// Nueva solicitud de baja: colaborador (su equipo directo, o cualquiera para RRHH), datos de la
+// baja y encuesta de salida. Departamento y analítica salen de la ficha.
+export default function NewPage() {
+  const navigate = useNavigate()
+  const [data, setData] = useState<{ minDate: string; employees: Candidate[] } | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  const [employeeId, setEmployeeId] = useState('')
+  const [type, setType] = useState<TerminationType | ''>('')
+  const [effectiveDate, setEffectiveDate] = useState('')
+  const [reason, setReason] = useState('')
+  const [scores, setScores] = useState<Scores>(NO_SCORES)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    terminationsApi
+      .candidates()
+      .then((result) => {
+        if (!cancelled) setData(result)
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setLoadError(messageOf(cause))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const employee = data?.employees.find((item) => String(item.id) === employeeId) ?? null
+  const surveyComplete = Object.values(scores).every((score) => score !== null)
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!employee || !type || !surveyComplete) return
+    setSaving(true)
+    setError(null)
+    try {
+      await terminationsApi.create({
+        employeeId: employee.id,
+        type,
+        effectiveDate,
+        reason,
+        survey: scores as Survey,
+      })
+      void navigate('/bajas/mias')
+    } catch (cause) {
+      setError(messageOf(cause))
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl px-3 py-4 text-text">
+      <div className="flex items-center gap-3">
+        <Link
+          to="/bajas/mias"
+          aria-label="Volver a mis solicitudes"
+          title="Volver a mis solicitudes"
+          className="rounded-lg p-2 text-secondary hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <ArrowLeft size={20} />
+        </Link>
+        <h1 className="text-xl font-bold">Nueva solicitud de baja</h1>
+      </div>
+
+      {loadError && <p className={`${ERROR_BOX} mt-4`}>{loadError}</p>}
+
+      {data && data.employees.length === 0 && (
+        <p className={`${CARD} mt-4 p-4 text-sm text-muted`}>
+          No hay colaboradores a los que puedas solicitar la baja: solo los de tu equipo directo, sin otra baja en curso.
+        </p>
+      )}
+
+      {data && data.employees.length > 0 && (
+        <form onSubmit={(event) => void submit(event)} className="mt-4 flex flex-col gap-4">
+          <section className={`${CARD} flex flex-col gap-3 p-4`}>
+            <h2 className="text-xs font-bold tracking-wider text-secondary uppercase">Colaborador</h2>
+            <div>
+              <label className={LABEL} htmlFor="termination-employee">Colaborador</label>
+              <select id="termination-employee" required className={INPUT} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
+                <option value="">Elige un colaborador</option>
+                {data.employees.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.fullName} ({item.employeeNumber})
+                  </option>
+                ))}
+              </select>
+            </div>
+            {employee && (
+              <dl className="grid gap-2 rounded-xl bg-accent-soft p-3 text-sm min-[600px]:grid-cols-3">
+                <div>
+                  <dt className="text-xs text-muted">Puesto</dt>
+                  <dd className="font-medium">{employee.jobTitle ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted">Departamento</dt>
+                  <dd className="font-medium">{employee.departmentName ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted">Analítica</dt>
+                  <dd className="font-medium">{projectLabel(employee) ?? '—'}</dd>
+                </div>
+              </dl>
+            )}
+          </section>
+
+          <section className={`${CARD} grid gap-3 p-4 min-[600px]:grid-cols-2`}>
+            <h2 className="text-xs font-bold tracking-wider text-secondary uppercase min-[600px]:col-span-2">Baja</h2>
+            <div>
+              <label className={LABEL} htmlFor="termination-type">Tipo de baja</label>
+              <select id="termination-type" required className={INPUT} value={type} onChange={(event) => setType(event.target.value as TerminationType)}>
+                <option value="">Elige el tipo</option>
+                {(Object.keys(TYPE_LABELS) as TerminationType[]).map((value) => (
+                  <option key={value} value={value}>{TYPE_LABELS[value]}</option>
+                ))}
+              </select>
+              {type === 'despido' && <p className="mt-1 text-xs text-muted">Un despido necesita primero la aprobación de Dirección.</p>}
+            </div>
+            <div>
+              <label className={LABEL} htmlFor="termination-date">Fecha propuesta</label>
+              <input
+                id="termination-date"
+                type="date"
+                required
+                min={data.minDate}
+                className={INPUT}
+                value={effectiveDate}
+                onChange={(event) => setEffectiveDate(event.target.value)}
+              />
+              <p className="mt-1 text-xs text-muted">
+                Al menos 3 días laborables después de hoy: desde el {formatDate(data.minDate)}.
+              </p>
+            </div>
+            <div className="min-[600px]:col-span-2">
+              <label className={LABEL} htmlFor="termination-reason">Motivo</label>
+              <textarea
+                id="termination-reason"
+                required
+                maxLength={1000}
+                rows={3}
+                className={`${INPUT} h-auto py-2`}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </div>
+          </section>
+
+          <section className={`${CARD} p-4`}>
+            <h2 className="text-xs font-bold tracking-wider text-secondary uppercase">Encuesta de salida</h2>
+            <p className="mt-1 text-xs text-muted">Califica cada criterio del 1 (muy bajo) al 5 (excelente). Los 5 son obligatorios.</p>
+            <div className="mt-3 flex flex-col divide-y divide-border">
+              {SURVEY_CRITERIA.map((criterion) => (
+                <fieldset key={criterion.key} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                  <legend className="sr-only">{criterion.label}</legend>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold" aria-hidden="true">{criterion.label}</p>
+                    <p className="text-xs text-muted">{criterion.hint}</p>
+                  </div>
+                  <div className="flex gap-1">
+                    {[1, 2, 3, 4, 5].map((value) => {
+                      const selected = scores[criterion.key] === value
+                      return (
+                        <label
+                          key={value}
+                          className={`flex size-9 cursor-pointer items-center justify-center rounded-lg border text-sm font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
+                            selected ? 'border-brand-blue bg-brand-blue text-white' : 'border-border hover:bg-accent-soft'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name={criterion.key}
+                            value={value}
+                            checked={selected}
+                            onChange={() => setScores((current) => ({ ...current, [criterion.key]: value }))}
+                            className="sr-only"
+                          />
+                          {value}
+                        </label>
+                      )
+                    })}
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+          </section>
+
+          <p className="text-xs text-muted">Los documentos de soporte (carta de renuncia, evaluación…) se podrán adjuntar más adelante.</p>
+
+          {error && <p role="alert" className={ERROR_BOX}>{error}</p>}
+
+          <div className="flex justify-end gap-2">
+            <Link to="/bajas/mias" className={`${BUTTON_SECONDARY} flex items-center`}>Cancelar</Link>
+            <button type="submit" className={BUTTON_PRIMARY} disabled={saving || !surveyComplete}>
+              {saving ? 'Enviando…' : 'Enviar solicitud'}
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  )
+}
