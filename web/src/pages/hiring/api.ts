@@ -33,6 +33,10 @@ export interface Hiring {
   candidates: Candidate[] | null
   canAddCandidates: boolean
   canChooseCandidates: boolean
+  /** Enlace de Microsoft Forms de la evaluación técnica (uno por vacante). */
+  evaluationFormUrl: string | null
+  /** RRHH pone el enlace y registra los resultados. */
+  canEvaluate: boolean
 }
 
 export type CandidateSource = 'portal' | 'correo' | 'recomendacion' | 'bolsa_trabajo' | 'otro'
@@ -43,6 +47,7 @@ export interface CandidateSummary {
   pending: number
   shortlisted: number
   discarded: number
+  evaluated: number
 }
 
 /** Candidato vinculado a una vacante, con su estado en ella. */
@@ -62,6 +67,10 @@ export interface Candidate {
   decidedByName: string | null
   decidedAt: string | null
   discardReason: string | null
+  evaluationScore: number | null
+  evaluationComment: string | null
+  evaluatedByName: string | null
+  evaluatedAt: string | null
 }
 
 export interface TalentMatch {
@@ -138,6 +147,7 @@ export function summaryLabel(summary: CandidateSummary): string {
   return [
     summary.total === 1 ? '1 candidato' : `${summary.total} candidatos`,
     summary.shortlisted > 0 ? `${summary.shortlisted} en evaluación` : null,
+    summary.evaluated > 0 ? `${summary.evaluated} evaluados` : null,
     summary.pending > 0 ? `${summary.pending} sin revisar` : null,
   ]
     .filter(Boolean)
@@ -192,4 +202,12 @@ export const hiringApi = {
   discard: (id: number, linkId: number, reason: string) =>
     apiPost<Hiring>(`/api/hiring/${id}/candidates/${linkId}/discard`, { reason }),
   undoChoice: (id: number, linkId: number) => apiPost<Hiring>(`/api/hiring/${id}/candidates/${linkId}/undo`),
+  setFormUrl: (id: number, url: string) => apiPost<Hiring>(`/api/hiring/${id}/form-url`, { url }),
+  evaluate: (id: number, linkId: number, score: number, comment: string) =>
+    apiPost<Hiring>(`/api/hiring/${id}/candidates/${linkId}/evaluate`, { score, comment }),
+}
+
+/** «72.5» o «80»: la calificación sin ceros de sobra. */
+export function formatScore(score: number): string {
+  return score.toLocaleString('es-MX', { maximumFractionDigits: 2 })
 }

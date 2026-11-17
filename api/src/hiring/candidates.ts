@@ -1,7 +1,7 @@
 import sql from 'mssql'
 import type { DbConfig } from '../config/env.js'
 import { getPool } from '../db/pool.js'
-import { HiringError, type CandidateInput, type CandidateSource, type CandidateStatus } from './rules.js'
+import { HiringError, type CandidateInput, type CandidateSource, type CandidateStatus, type EvaluationInput } from './rules.js'
 
 // Banco de Talentos y candidatos de cada vacante (etapa 2). Solo acceso a datos: los permisos los
 // comprueba service.ts antes de llamar aquí.
@@ -11,6 +11,8 @@ export interface CandidateSummary {
   pending: number
   shortlisted: number
   discarded: number
+  /** Con evaluación técnica registrada. */
+  evaluated: number
 }
 
 /** Candidato vinculado a una vacante, con su estado en ella. */
@@ -30,6 +32,10 @@ export interface CandidateView {
   decidedByName: string | null
   decidedAt: Date | null
   discardReason: string | null
+  evaluationScore: number | null
+  evaluationComment: string | null
+  evaluatedByName: string | null
+  evaluatedAt: Date | null
 }
 
 /** Resultado de buscar en el banco. */
@@ -45,16 +51,20 @@ export interface CandidateLink {
   id: number
   hiringRequestId: number
   status: CandidateStatus
+  evaluatedAt: Date | null
 }
 
 const LINK_SELECT = `
   SELECT hc.id AS linkId, t.id AS candidateId, t.full_name AS fullName, t.email, t.phone, t.education,
          t.experience, t.source, t.notes, hc.status, ab.full_name AS addedByName, hc.added_at AS addedAt,
-         db.full_name AS decidedByName, hc.decided_at AS decidedAt, hc.discard_reason AS discardReason
+         db.full_name AS decidedByName, hc.decided_at AS decidedAt, hc.discard_reason AS discardReason,
+         CAST(hc.evaluation_score AS FLOAT) AS evaluationScore, hc.evaluation_comment AS evaluationComment,
+         eb.full_name AS evaluatedByName, hc.evaluated_at AS evaluatedAt
   FROM hiring_candidates AS hc
   JOIN talent_candidates AS t ON t.id = hc.candidate_id
   JOIN employees AS ab ON ab.id = hc.added_by
-  LEFT JOIN employees AS db ON db.id = hc.decided_by`
+  LEFT JOIN employees AS db ON db.id = hc.decided_by
+  LEFT JOIN employees AS eb ON eb.id = hc.evaluated_by`
 
 const isUniqueViolation = (error: unknown): boolean =>
   error instanceof sql.RequestError && (error.number === 2601 || error.number === 2627)
@@ -71,7 +81,8 @@ export function createCandidateRepository(db: DbConfig) {
         SELECT hiring_request_id AS hiringId, COUNT(*) AS total,
                SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
                SUM(CASE WHEN status = 'shortlisted' THEN 1 ELSE 0 END) AS shortlisted,
-               SUM(CASE WHEN status = 'discarded' THEN 1 ELSE 0 END) AS discarded
+               SUM(CASE WHEN status = 'discarded' THEN 1 ELSE 0 END) AS discarded,
+               SUM(CASE WHEN evaluated_at IS NOT NULL THEN 1 ELSE 0 END) AS evaluated
         FROM hiring_candidates
         WHERE hiring_request_id IN (${hiringIds.map((id) => Math.trunc(id)).join(', ')})
         GROUP BY hiring_request_id`)
@@ -162,7 +173,7 @@ export function createCandidateRepository(db: DbConfig) {
       const result = await pool
         .request()
         .input('id', sql.Int, linkId)
-        .query<CandidateLink>('SELECT id, hiring_request_id AS hiringRequestId, status FROM hiring_candidates WHERE id = @id')
+        .query<CandidateLink>('SELECT id, hiring_request_id AS hiringRequestId, status, evaluated_at AS evaluatedAt FROM hiring_candidates WHERE id = @id')
       return result.recordset[0] ?? null
     },
 
@@ -182,6 +193,31 @@ export function createCandidateRepository(db: DbConfig) {
               decided_at = CASE WHEN @actorId IS NULL THEN NULL ELSE SYSUTCDATETIME() END,
               discard_reason = @reason
           WHERE id = @id`)
+    },
+
+    /** Registra la evaluación técnica. Solo si aún no la tiene: no se corrige. */
+    async evaluate(linkId: number, input: EvaluationInput, actorId: number): Promise<boolean> {
+      const pool = await getPool(db)
+      const result = await pool
+        .request()
+        .input('id', sql.Int, linkId)
+        .input('score', sql.Decimal(5, 2), input.score)
+        .input('comment', sql.NVarChar(1000), input.comment)
+        .input('actorId', sql.Int, actorId)
+        .query(`
+          UPDATE hiring_candidates
+          SET evaluation_score = @score, evaluation_comment = @comment, evaluated_by = @actorId, evaluated_at = SYSUTCDATETIME()
+          WHERE id = @id AND evaluated_at IS NULL AND status = 'shortlisted'`)
+      return result.rowsAffected[0] === 1
+    },
+
+    async setFormUrl(hiringId: number, url: string | null): Promise<void> {
+      const pool = await getPool(db)
+      await pool
+        .request()
+        .input('id', sql.Int, hiringId)
+        .input('url', sql.NVarChar(500), url)
+        .query('UPDATE hiring_requests SET evaluation_form_url = @url WHERE id = @id')
     },
 
     /** Desvincula de la vacante; el candidato sigue en el banco. */

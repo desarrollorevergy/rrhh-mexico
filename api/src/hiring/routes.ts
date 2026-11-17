@@ -3,7 +3,16 @@ import { timeZoneOrDefault } from '../absences/service.js'
 import { getActor, requireEmployee, type Actor } from '../auth/employee.js'
 import { getAuth } from '../auth/middleware.js'
 import type { DbConfig } from '../config/env.js'
-import { canUseModule, HiringError, optionalText, parseAddCandidate, parseHiring, requiredText } from './rules.js'
+import {
+  canUseModule,
+  HiringError,
+  optionalText,
+  parseAddCandidate,
+  parseEvaluation,
+  parseFormUrl,
+  parseHiring,
+  requiredText,
+} from './rules.js'
 import type { HiringService } from './service.js'
 
 /**
@@ -68,6 +77,12 @@ export function hiringRouter(db: DbConfig, service: HiringService): Router {
     handle((actor, req) =>
       service.discard(actor, idOf(req), linkIdOf(req), requiredText(bodyOf(req).reason, 'El motivo del descarte es obligatorio', 1000)),
     ),
+  )
+  // Evaluación técnica (etapa 3).
+  router.post('/:id/form-url', handle((actor, req) => service.setFormUrl(actor, idOf(req), parseFormUrl(req.body))))
+  router.post(
+    '/:id/candidates/:linkId/evaluate',
+    handle((actor, req) => service.evaluate(actor, idOf(req), linkIdOf(req), parseEvaluation(req.body))),
   )
   router.post('/:id/candidates/:linkId/undo', handle((actor, req) => service.undoChoice(actor, idOf(req), linkIdOf(req))))
   // Al final, para que no tape las rutas de arriba.

@@ -1,4 +1,4 @@
-import { ArrowLeft, Briefcase, UserPlus } from 'lucide-react'
+import { ArrowLeft, Briefcase, ExternalLink, UserPlus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_BOX, INPUT, LABEL } from '../admin/ui.ts'
@@ -7,6 +7,7 @@ import { CARD, ListRow, ProgressTimeline, Row, Section, SideCard, TextSection } 
 import {
   CANDIDATE_STATUS_LABELS,
   CONTRACT_LABELS,
+  formatScore,
   hiringApi,
   positionsLabel,
   projectLabel,
@@ -108,8 +109,68 @@ function Actions({ item, run, busy }: { item: Hiring; run: Run; busy: boolean })
   )
 }
 
+/** Enlace del formulario de la evaluación técnica: uno por vacante; lo pone RRHH. */
+function EvaluationForm({ item, run, busy }: { item: Hiring; run: Run; busy: boolean }) {
+  const [editing, setEditing] = useState(false)
+  const [url, setUrl] = useState(item.evaluationFormUrl ?? '')
+
+  if (editing) {
+    const submit = async (event: FormEvent) => {
+      event.preventDefault()
+      if (await run(() => hiringApi.setFormUrl(item.id, url.trim()))) setEditing(false)
+    }
+    return (
+      <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-2 rounded-xl bg-accent-soft p-3">
+        <label className={LABEL} htmlFor="hiring-form-url">Enlace del formulario de Microsoft Forms</label>
+        <input
+          id="hiring-form-url"
+          type="url"
+          maxLength={500}
+          placeholder="https://forms.office.com/…"
+          className={INPUT}
+          value={url}
+          onChange={(event) => setUrl(event.target.value)}
+        />
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className={BUTTON_SECONDARY} disabled={busy} onClick={() => setEditing(false)}>
+            Volver
+          </button>
+          <button type="submit" className={BUTTON_PRIMARY} disabled={busy}>
+            {busy ? 'Guardando…' : 'Guardar enlace'}
+          </button>
+        </div>
+      </form>
+    )
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-accent-soft px-3 py-2 text-sm">
+      <span className="font-semibold">Evaluación técnica</span>
+      <span className="flex flex-wrap items-center gap-3">
+        {item.evaluationFormUrl ? (
+          <a
+            href={item.evaluationFormUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-1 font-semibold text-accent hover:underline"
+          >
+            Abrir formulario <ExternalLink size={14} aria-hidden="true" />
+          </a>
+        ) : (
+          <span className="text-muted">Sin enlace al formulario</span>
+        )}
+        {item.canEvaluate && (
+          <button type="button" className="cursor-pointer font-semibold text-accent hover:underline" onClick={() => setEditing(true)}>
+            {item.evaluationFormUrl ? 'Cambiar' : 'Poner enlace'}
+          </button>
+        )}
+      </span>
+    </div>
+  )
+}
+
 /** Candidatos de una vacante autorizada. Dirección solo ve el resumen. */
-function Candidates({ item }: { item: Hiring }) {
+function Candidates({ item, run, busy }: { item: Hiring; run: Run; busy: boolean }) {
   const summary = item.candidateSummary
   return (
     <section className={`${CARD} flex flex-col gap-3 p-5`}>
@@ -128,6 +189,8 @@ function Candidates({ item }: { item: Hiring }) {
         )}
       </div>
 
+      {item.candidates !== null && <EvaluationForm key={item.evaluationFormUrl ?? ''} item={item} run={run} busy={busy} />}
+
       {item.candidates === null && (
         <p className="text-sm text-muted">Los datos de los candidatos solo los ven RRHH y quien pidió la vacante.</p>
       )}
@@ -141,7 +204,14 @@ function Candidates({ item }: { item: Hiring }) {
           key={candidate.linkId}
           to={`/contratacion/${item.id}/candidatos/${candidate.linkId}`}
           title={candidate.fullName}
-          subtitle={[candidate.education, SOURCE_LABELS[candidate.source], `agregado ${formatMoment(candidate.addedAt)}`].filter(Boolean).join(' · ')}
+          subtitle={[
+            candidate.evaluationScore !== null ? `calificación ${formatScore(candidate.evaluationScore)}` : null,
+            candidate.education,
+            SOURCE_LABELS[candidate.source],
+            `agregado ${formatMoment(candidate.addedAt)}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
           right={<CandidateStatusBadge status={candidate.status} />}
         />
       ))}
@@ -212,7 +282,7 @@ export default function DetailPage() {
 
           <div className="grid grid-cols-1 gap-4 min-[1000px]:grid-cols-3">
             <div className="flex flex-col gap-4 min-[1000px]:col-span-2">
-              {item.stage === 'authorized' && <Candidates item={item} />}
+              {item.stage === 'authorized' && <Candidates item={item} run={run} busy={busy} />}
 
               <div className={`${CARD} grid grid-cols-1 content-start gap-x-10 gap-y-7 p-6 min-[700px]:grid-cols-2`}>
                 <Section title="Vacante">

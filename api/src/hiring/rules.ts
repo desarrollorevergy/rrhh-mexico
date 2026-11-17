@@ -189,6 +189,38 @@ export function parseAddCandidate(body: unknown): AddCandidateInput {
   return { candidate: parseCandidate(data.candidate) }
 }
 
+// --- Evaluación técnica (etapa 3) ---
+
+export interface EvaluationInput {
+  score: number
+  comment: string | null
+}
+
+/** Calificación de 0 a 100 con hasta dos decimales; observaciones opcionales. */
+export function parseEvaluation(body: unknown): EvaluationInput {
+  const data = objectOf(body)
+  const score = data.score
+  if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > 100) {
+    throw new HiringError(400, 'La calificación debe ser un número de 0 a 100')
+  }
+  if (Math.round(score * 100) !== score * 100) throw new HiringError(400, 'La calificación admite hasta dos decimales')
+  return { score, comment: optionalText(data.comment, 1000) }
+}
+
+/** Enlace del formulario de Microsoft Forms de la vacante: https, o vacío para quitarlo. */
+export function parseFormUrl(body: unknown): string | null {
+  const url = optionalText(objectOf(body).url, 500)
+  if (url === null) return null
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    throw new HiringError(400, 'El enlace no es válido')
+  }
+  if (parsed.protocol !== 'https:') throw new HiringError(400, 'El enlace debe empezar por https://')
+  return url
+}
+
 /** Ven los candidatos de una vacante RRHH y quien la pidió. Dirección, solo la vacante y su estado. */
 export function canSeeCandidates(roles: readonly Role[], isRequester: boolean): boolean {
   return isHr(roles) || isRequester

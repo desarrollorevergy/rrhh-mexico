@@ -16,6 +16,7 @@ import {
   seesAll,
   stageOf,
   type AddCandidateInput,
+  type EvaluationInput,
   type ContractType,
   type DateKey,
   type HiringInput,
@@ -69,9 +70,13 @@ export interface HiringView {
   canAddCandidates: boolean
   /** Quien la pidió elige quién pasa a evaluación. */
   canChooseCandidates: boolean
+  /** Enlace de Microsoft Forms de la evaluación técnica (uno por vacante). Solo con `candidates`. */
+  evaluationFormUrl: string | null
+  /** RRHH pone el enlace y registra los resultados. */
+  canEvaluate: boolean
 }
 
-const EMPTY_SUMMARY: CandidateSummary = { total: 0, pending: 0, shortlisted: 0, discarded: 0 }
+const EMPTY_SUMMARY: CandidateSummary = { total: 0, pending: 0, shortlisted: 0, discarded: 0, evaluated: 0 }
 
 export interface HiringOptions {
   minDate: DateKey
@@ -101,6 +106,7 @@ interface Row {
   approvalId: number
   approvalStatus: ApprovalStatus
   currentStep: number
+  evaluationFormUrl: string | null
 }
 
 interface ActionEntry {
@@ -116,7 +122,7 @@ const SELECT = `
          p.code AS projectCode, p.name AS projectName, h.positions, h.reason, h.contract_type AS contractType,
          CONVERT(char(10), h.start_date, 23) AS startDate, h.education, h.experience,
          h.technical_knowledge AS technicalKnowledge, h.requested_by AS requestedBy, rb.full_name AS requestedByName,
-         h.created_at AS createdAt, r.id AS approvalId, r.status AS approvalStatus, r.current_step AS currentStep
+         h.created_at AS createdAt, h.evaluation_form_url AS evaluationFormUrl, r.id AS approvalId, r.status AS approvalStatus, r.current_step AS currentStep
   FROM hiring_requests AS h
   JOIN approval_requests AS r ON r.id = h.approval_request_id
   JOIN departments AS d ON d.id = h.department_id
@@ -249,6 +255,8 @@ export function createHiringService(options: HiringServiceOptions) {
       candidates,
       canAddCandidates: stage === 'authorized' && hr,
       canChooseCandidates: stage === 'authorized' && own,
+      evaluationFormUrl: candidates === null ? null : row.evaluationFormUrl,
+      canEvaluate: stage === 'authorized' && hr,
     }
   }
 
@@ -445,28 +453,52 @@ export function createHiringService(options: HiringServiceOptions) {
       return viewById(id, actor)
     },
 
-    /** Quien pidió la vacante: pasa a evaluación. */
+    /** Quien pidió la vacante: pasa a evaluación. Solo desde «sin revisar». */
     async shortlist(actor: Actor, id: number, linkId: number): Promise<HiringView> {
       await chooserRow(actor, id)
-      await linkOf(id, linkId)
+      const link = await linkOf(id, linkId)
+      if (link.status !== 'pending') throw new HiringError(409, 'Ya revisaste a este candidato')
       await candidatesRepo.setStatus(linkId, 'shortlisted', actor.employeeId, null)
       return viewById(id, actor)
     },
 
-    /** Quien pidió la vacante: descarta, con motivo. */
+    /** Quien pidió la vacante: descarta, con motivo. Sin revisar o ya en evaluación (también evaluado). */
     async discard(actor: Actor, id: number, linkId: number, reason: string): Promise<HiringView> {
       await chooserRow(actor, id)
-      await linkOf(id, linkId)
+      const link = await linkOf(id, linkId)
+      if (link.status === 'discarded') throw new HiringError(409, 'Este candidato ya está descartado')
       await candidatesRepo.setStatus(linkId, 'discarded', actor.employeeId, reason)
       return viewById(id, actor)
     },
 
-    /** Quien pidió la vacante deshace su decisión: el candidato vuelve a «sin revisar». */
+    /** Quien pidió la vacante deshace su decisión: el candidato vuelve a «sin revisar». No si ya se evaluó. */
     async undoChoice(actor: Actor, id: number, linkId: number): Promise<HiringView> {
       await chooserRow(actor, id)
       const link = await linkOf(id, linkId)
       if (link.status === 'pending') throw new HiringError(409, 'Este candidato aún no se ha revisado')
+      if (link.evaluatedAt) throw new HiringError(409, 'Ya tiene evaluación técnica: no puede volver a «Sin revisar»')
       await candidatesRepo.setStatus(linkId, 'pending', actor.employeeId, null)
+      return viewById(id, actor)
+    },
+
+    /** RRHH pone o cambia el enlace del formulario de evaluación de la vacante. */
+    async setFormUrl(actor: Actor, id: number, url: string | null): Promise<HiringView> {
+      requireHr(actor)
+      await openRow(id)
+      await candidatesRepo.setFormUrl(id, url)
+      return viewById(id, actor)
+    },
+
+    /** RRHH registra la evaluación técnica de un candidato que pasa a evaluación. No se corrige. */
+    async evaluate(actor: Actor, id: number, linkId: number, input: EvaluationInput): Promise<HiringView> {
+      requireHr(actor)
+      await openRow(id)
+      const link = await linkOf(id, linkId)
+      if (link.evaluatedAt) throw new HiringError(409, 'La evaluación ya está registrada y no se puede corregir')
+      if (link.status !== 'shortlisted') throw new HiringError(409, 'Solo se evalúa a los candidatos que pasan a evaluación')
+      if (!(await candidatesRepo.evaluate(linkId, input, actor.employeeId))) {
+        throw new HiringError(409, 'La evaluación ya está registrada y no se puede corregir')
+      }
       return viewById(id, actor)
     },
   }

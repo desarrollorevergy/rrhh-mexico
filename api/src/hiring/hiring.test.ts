@@ -16,6 +16,8 @@ import {
   minStartDate,
   parseAddCandidate,
   parseCandidate,
+  parseEvaluation,
+  parseFormUrl,
   parseHiring,
   seesAll,
   stageOf,
@@ -100,6 +102,19 @@ describe('reglas de contratación', () => {
     expect(canSeeCandidates(['colaborador', 'supervisor'], true)).toBe(true)
     expect(canSeeCandidates(['colaborador', 'supervisor'], false)).toBe(false)
     expect(canSeeCandidates(['colaborador', 'direccion'], false)).toBe(false)
+  })
+
+  it('evaluación: de 0 a 100 con hasta dos decimales; enlace https', () => {
+    expect(parseEvaluation({ score: 85.5, comment: ' Buen manejo de tableros ' })).toEqual({ score: 85.5, comment: 'Buen manejo de tableros' })
+    expect(parseEvaluation({ score: 0 })).toEqual({ score: 0, comment: null })
+    expect(() => parseEvaluation({ score: 101 })).toThrow('0 a 100')
+    expect(() => parseEvaluation({ score: -1 })).toThrow('0 a 100')
+    expect(() => parseEvaluation({ score: '80' })).toThrow('0 a 100')
+    expect(() => parseEvaluation({ score: 80.123 })).toThrow('dos decimales')
+    expect(parseFormUrl({ url: ' https://forms.office.com/r/abc ' })).toBe('https://forms.office.com/r/abc')
+    expect(parseFormUrl({ url: '' })).toBeNull()
+    expect(() => parseFormUrl({ url: 'http://forms.office.com/r/abc' })).toThrow('https')
+    expect(() => parseFormUrl({ url: 'no es enlace' })).toThrow('no es válido')
   })
 })
 
@@ -229,7 +244,7 @@ describe.skipIf(!db)('Solicitudes de contratación', () => {
       const withOne = await service.addCandidate(actors.hr!, id, newCandidate('ana'))
       expect(withOne.canAddCandidates).toBe(true)
       const withTwo = await service.addCandidate(actors.hr!, id, newCandidate('luis'))
-      expect(withTwo.candidateSummary).toEqual({ total: 2, pending: 2, shortlisted: 0, discarded: 0 })
+      expect(withTwo.candidateSummary).toEqual({ total: 2, pending: 2, shortlisted: 0, discarded: 0, evaluated: 0 })
       const [ana, luis] = withTwo.candidates!
 
       // El responsable los ve en cuanto RRHH los vincula; Dirección solo ve la vacante y el resumen.
@@ -246,7 +261,7 @@ describe.skipIf(!db)('Solicitudes de contratación', () => {
 
       await service.shortlist(actors.boss!, id, ana!.linkId)
       const discarded = await service.discard(actors.boss!, id, luis!.linkId, 'Sin experiencia en subestaciones')
-      expect(discarded.candidateSummary).toEqual({ total: 2, pending: 0, shortlisted: 1, discarded: 1 })
+      expect(discarded.candidateSummary).toEqual({ total: 2, pending: 0, shortlisted: 1, discarded: 1, evaluated: 0 })
       expect(discarded.candidates![1]).toMatchObject({ status: 'discarded', discardReason: 'Sin experiencia en subestaciones' })
 
       // Ya revisado: RRHH no lo puede quitar; el responsable deshace y entonces sí.
@@ -279,6 +294,36 @@ describe.skipIf(!db)('Solicitudes de contratación', () => {
       const second = await authorize(actors.boss!)
       const view = await service.addCandidate(actors.hr!, first, newCandidate('mia'))
       await expect(service.shortlist(actors.boss!, second, view.candidates![0]!.linkId)).rejects.toThrow('no encontrado')
+    })
+
+    it('evaluación técnica: RRHH la registra una vez y el responsable decide después', async () => {
+      const id = await authorize(actors.boss!)
+      const view = await service.addCandidate(actors.hr!, id, newCandidate('teo'))
+      const linkId = view.candidates![0]!.linkId
+
+      // Enlace del formulario: uno por vacante, lo pone RRHH; Dirección no lo ve.
+      await expect(service.setFormUrl(actors.boss!, id, 'https://forms.office.com/r/x')).rejects.toThrow('Solo RRHH')
+      const withForm = await service.setFormUrl(actors.hr!, id, 'https://forms.office.com/r/x')
+      expect(withForm).toMatchObject({ evaluationFormUrl: 'https://forms.office.com/r/x', canEvaluate: true })
+      expect((await service.get(actors.boss!, id)).evaluationFormUrl).toBe('https://forms.office.com/r/x')
+      expect((await service.get(actors.dir!, id)).evaluationFormUrl).toBeNull()
+
+      // Solo se evalúa a quien pasa a evaluación, y solo RRHH.
+      const score = { score: 72.5, comment: 'Le faltó normatividad' }
+      await expect(service.evaluate(actors.hr!, id, linkId, score)).rejects.toThrow('pasan a evaluación')
+      await service.shortlist(actors.boss!, id, linkId)
+      await expect(service.evaluate(actors.boss!, id, linkId, score)).rejects.toThrow('Solo RRHH')
+      const evaluated = await service.evaluate(actors.hr!, id, linkId, score)
+      expect(evaluated.candidates![0]).toMatchObject({ evaluationScore: 72.5, evaluationComment: 'Le faltó normatividad' })
+      expect(evaluated.candidateSummary.evaluated).toBe(1)
+
+      // No se corrige; ya no vuelve a «Sin revisar»; el responsable sí puede descartarlo.
+      await expect(service.evaluate(actors.hr!, id, linkId, { score: 90, comment: null })).rejects.toThrow('no se puede corregir')
+      await expect(service.undoChoice(actors.boss!, id, linkId)).rejects.toThrow('Ya tiene evaluación')
+      await expect(service.shortlist(actors.boss!, id, linkId)).rejects.toThrow('Ya revisaste')
+      const discarded = await service.discard(actors.boss!, id, linkId, 'Calificación baja')
+      expect(discarded.candidates![0]).toMatchObject({ status: 'discarded', evaluationScore: 72.5 })
+      await expect(service.undoChoice(actors.boss!, id, linkId)).rejects.toThrow('Ya tiene evaluación')
     })
   })
 
