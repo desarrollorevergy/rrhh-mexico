@@ -12,7 +12,9 @@
     "test": "vitest run",
     "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env src/db/seed.ts",
-    "db:import-legacy": "tsx --env-file-if-exists=.env src/db/importLegacy.ts"
+    "db:import-legacy": "tsx --env-file-if-exists=.env src/db/importLegacy.ts",
+    "db:reload-time-entries": "tsx --env-file-if-exists=.env src/db/reloadTimeEntries.ts",
+    "db:reload-time-entries-sql": "tsx src/db/reloadTimeEntriesSql.ts"
   },
   "dependencies": {
     "exceljs": "^4.4.0",

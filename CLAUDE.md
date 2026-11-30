@@ -197,6 +197,10 @@ El detalle de las etapas 3 a 8 (rutas, tablas y reglas confirmadas) está en `ap
 
 **`data/` tiene datos personales reales (RFC, correos personales) y está en `.gitignore`: nunca se sube.** El importador (`api/src/db/importLegacy.ts`), sus comandos y sus reglas están en la skill `importar-app-anterior` (`.claude/skills/importar-app-anterior/SKILL.md`).
 
+### Copia en vivo desde la app anterior (2026-11-25)
+
+Mientras siga en uso la app anterior, cada fichaje de entrada y salida que se hace allí llega a `time_entries` por `POST /api/sync/fichajes` (`api/src/sync/`), enviado por la Edge Function `copiar-fichaje-azure` de Supabase. Va **antes** de la autenticación de usuarios y se protege con la clave compartida `SYNC_SECRET` (sin ella la ruta no se monta); en App Service la ruta está excluida de Easy Auth. Reglas: las del importador, fusionando como la app anterior (entrada más temprana, una salida guardada no se cambia) y sin tocar jornadas aprobadas o con horas corregidas. Puesta en marcha y fallos: `docs/sincronizacion-supabase.md`.
+
 ### Datos que registra el colaborador cada día
 
 1. **Analítica / Proyecto** (catálogo, obligatorio).

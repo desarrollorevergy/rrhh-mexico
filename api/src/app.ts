@@ -16,6 +16,7 @@ import { createPayrollService } from './timesheet/payroll.js'
 import { payrollRouter, timesheetRouter } from './timesheet/routes.js'
 import { createTimesheetService } from './timesheet/service.js'
 import { createTeamService } from './timesheet/team.js'
+import { syncRouter } from './sync/routes.js'
 import { hiringRouter } from './hiring/routes.js'
 import { createHiringService } from './hiring/service.js'
 import { terminationsRouter } from './terminations/routes.js'
@@ -57,6 +58,12 @@ export function createApp(options: AppOptions = {}): Express {
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok' })
   })
+
+  // Sincronización desde la app anterior (Supabase): la llama un servidor, no una persona.
+  // Va antes de la autenticación de usuarios y se protege con SYNC_SECRET.
+  if (config.db && config.syncSecret) {
+    app.use('/api/sync', syncRouter(config.db, config.syncSecret))
+  }
 
   // Solo en local: usuario simulado y lista de usuarios de prueba para el selector.
   if (config.devAuth) {
