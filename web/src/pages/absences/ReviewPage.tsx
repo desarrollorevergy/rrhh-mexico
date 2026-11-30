@@ -1,5 +1,7 @@
+import { ArrowRight, Search, Stethoscope, TreePalm } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { hasRole, useAuth } from '../../auth/authContext.ts'
+import { Avatar } from '../admin/EmployeesTab.tsx'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_BOX, INPUT, LABEL, messageOf } from '../admin/ui.ts'
 import {
   absencesApi,
@@ -13,6 +15,8 @@ import {
 } from './api.ts'
 
 const CARD = 'rounded-2xl border border-border bg-surface shadow-sm'
+
+const TYPE_ICONS = { vacation: TreePalm, sick_leave: Stethoscope }
 
 type Filter = 'mine' | 'all' | AbsenceStatus
 
@@ -110,7 +114,7 @@ export default function ReviewPage() {
 
   if (loadError) {
     return (
-      <div className="mx-auto max-w-3xl px-3 py-4">
+      <div className="mx-auto max-w-5xl px-4 py-6 min-[700px]:px-8">
         <p className={ERROR_BOX}>{loadError}</p>
       </div>
     )
@@ -118,83 +122,142 @@ export default function ReviewPage() {
   if (!items) return null
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-3 px-3 py-4 text-text">
-      <div>
-        <p className="text-[13px] font-bold text-accent">VACACIONES / AUSENTISMOS</p>
-        <h1 className="text-2xl font-bold">Solicitudes</h1>
-        <p className="mt-0.5 text-sm text-muted">
-          {isHr ? 'Todas las solicitudes de la empresa.' : 'Solicitudes de tu equipo.'}{' '}
-          {pendingCount === 0 ? 'No tienes ninguna por decidir.' : `Tienes ${pendingCount} por decidir.`}
-        </p>
+    <div className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6 text-text min-[700px]:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-[13px] font-bold text-accent">VACACIONES / AUSENTISMOS</p>
+          <h1 className="text-2xl font-bold">Solicitudes</h1>
+          <p className="mt-0.5 text-sm text-muted">
+            {isHr ? 'Todas las solicitudes de la empresa.' : 'Solicitudes de tu equipo.'}
+          </p>
+        </div>
+        {/* Contador destacado: lo primero que busca quien aprueba. */}
+        <div
+          className={`rounded-xl px-4 py-2 text-sm font-semibold ${
+            pendingCount === 0 ? 'bg-accent-soft text-muted' : 'bg-amber-100 text-amber-800'
+          }`}
+        >
+          {pendingCount === 0 ? 'Nada por decidir' : `${pendingCount} por decidir`}
+        </div>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <select aria-label="Filtrar por estado" className={`${INPUT} w-auto`} value={filter} onChange={(event) => setFilter(event.target.value as Filter)}>
-          <option value="mine">Por decidir</option>
-          <option value="all">Todas</option>
-          {(Object.keys(STATUS_LABELS) as AbsenceStatus[]).map((status) => (
-            <option key={status} value={status}>{STATUS_LABELS[status]}</option>
-          ))}
-        </select>
-        <input
-          type="search"
-          aria-label="Buscar persona"
-          placeholder="Buscar por nombre o departamento"
-          className={`${INPUT} min-w-0 flex-1`}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search size={16} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
+          <input
+            type="search"
+            aria-label="Buscar persona"
+            placeholder="Buscar por nombre o departamento"
+            className={`${INPUT} pl-9`}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
+        {/* Ancho fijo en el contenedor: INPUT trae `w-full`. */}
+        <div className="sm:w-56">
+          <select aria-label="Filtrar por estado" className={INPUT} value={filter} onChange={(event) => setFilter(event.target.value as Filter)}>
+            <option value="mine">Por decidir</option>
+            <option value="all">Todas</option>
+            {(Object.keys(STATUS_LABELS) as AbsenceStatus[]).map((status) => (
+              <option key={status} value={status}>{STATUS_LABELS[status]}</option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {actionError && <p role="alert" className={ERROR_BOX}>{actionError}</p>}
 
-      {visible.length === 0 && <p className={`${CARD} p-4 text-sm text-muted`}>No hay solicitudes con este filtro.</p>}
+      <p className="-mb-2 text-xs text-muted">
+        {visible.length === 1 ? '1 solicitud' : `${visible.length} solicitudes`}
+      </p>
 
-      {visible.map((item) => (
-        <article key={item.id} className={`${CARD} p-3`}>
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <strong className="block truncate text-sm">{item.employeeName}</strong>
-              {item.departmentName && <span className="text-xs text-muted">{item.departmentName}</span>}
-            </div>
-            <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_STYLES[item.status]}`}>
-              {STATUS_LABELS[item.status]}
-            </span>
-          </div>
-          <p className="mt-2 text-sm">
-            <strong>{TYPE_LABELS[item.type]}</strong>
-            {' · '}
-            {item.startDate === item.endDate
-              ? formatDate(item.startDate)
-              : `${formatDate(item.startDate)} al ${formatDate(item.endDate)}`}
-            <span className="text-muted"> · {daysLabel(item.days)}</span>
-          </p>
-          {item.comment && <p className="mt-1 text-xs text-muted">{item.comment}</p>}
-          {item.reason && (
-            <p className="mt-2 rounded-lg bg-red-100 px-2 py-1 text-xs font-medium text-red-800">Motivo: {item.reason}</p>
-          )}
+      {visible.length === 0 && <p className={`${CARD} p-6 text-center text-sm text-muted`}>No hay solicitudes con este filtro.</p>}
 
-          {(item.canDecide || item.canCancelApproved) && (
-            <div className="mt-3 flex flex-wrap justify-end gap-2">
-              {item.canDecide && (
-                <>
-                  <button type="button" className={BUTTON_SECONDARY} disabled={busyId === item.id} onClick={() => openDialog(item, 'reject')}>
-                    Rechazar
-                  </button>
-                  <button type="button" className={BUTTON_PRIMARY} disabled={busyId === item.id} onClick={() => void approve(item)}>
-                    {busyId === item.id ? 'Guardando…' : 'Aprobar'}
-                  </button>
-                </>
-              )}
-              {item.canCancelApproved && (
-                <button type="button" className={BUTTON_SECONDARY} disabled={busyId === item.id} onClick={() => openDialog(item, 'cancel')}>
-                  Cancelar solicitud
-                </button>
-              )}
+      {visible.map((item) => {
+        const TypeIcon = TYPE_ICONS[item.type]
+        return (
+          <article key={item.id} className={`${CARD} p-4`}>
+            <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
+              {/* Persona */}
+              <div className="flex min-w-0 items-center gap-3 md:w-60 md:shrink-0">
+                <Avatar name={item.employeeName} />
+                <div className="min-w-0">
+                  <strong className="block truncate text-sm">{item.employeeName}</strong>
+                  <span className="block truncate text-xs text-muted">{item.departmentName ?? 'Sin departamento'}</span>
+                </div>
+              </div>
+
+              {/* Qué pide y cuándo */}
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
+                    item.type === 'vacation' ? 'bg-accent-soft text-accent' : 'bg-red-100 text-red-700'
+                  }`}
+                >
+                  <TypeIcon size={18} />
+                </span>
+                <div className="min-w-0 text-sm">
+                  <div className="flex flex-wrap items-center gap-x-2">
+                    <strong>{TYPE_LABELS[item.type]}</strong>
+                    <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent">
+                      {daysLabel(item.days)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-muted">
+                    {formatDate(item.startDate)}
+                    {item.startDate !== item.endDate && (
+                      <>
+                        <ArrowRight size={14} aria-label="al" />
+                        {formatDate(item.endDate)}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Estado y acciones */}
+              <div className="flex flex-wrap items-center justify-between gap-2 md:justify-end">
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLES[item.status]}`}>
+                  {STATUS_LABELS[item.status]}
+                </span>
+                {(item.canDecide || item.canCancelApproved) && (
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {item.canDecide && (
+                      <>
+                        <button type="button" className={BUTTON_SECONDARY} disabled={busyId === item.id} onClick={() => openDialog(item, 'reject')}>
+                          Rechazar
+                        </button>
+                        <button type="button" className={BUTTON_PRIMARY} disabled={busyId === item.id} onClick={() => void approve(item)}>
+                          {busyId === item.id ? 'Guardando…' : 'Aprobar'}
+                        </button>
+                      </>
+                    )}
+                    {item.canCancelApproved && (
+                      <button type="button" className={BUTTON_SECONDARY} disabled={busyId === item.id} onClick={() => openDialog(item, 'cancel')}>
+                        Cancelar solicitud
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
-          )}
-        </article>
-      ))}
+
+            {(item.comment || item.reason) && (
+              <div className="mt-3 flex flex-col gap-2 border-t border-border pt-3 text-xs">
+                {item.comment && (
+                  <p className="text-muted">
+                    <span className="font-semibold text-secondary">Comentario:</span> {item.comment}
+                  </p>
+                )}
+                {item.reason && (
+                  <p className="rounded-lg bg-red-100 px-2 py-1 font-medium text-red-800">Motivo: {item.reason}</p>
+                )}
+              </div>
+            )}
+          </article>
+        )
+      })}
 
       {dialog && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4">

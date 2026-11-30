@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Avatar } from '../admin/EmployeesTab.tsx'
 import { ListRow as SharedListRow } from '../shared/requests.tsx'
 import { STAGE_LABELS, STAGE_STYLES, type TerminationStage } from './api.ts'
 
@@ -6,7 +7,7 @@ import { STAGE_LABELS, STAGE_STYLES, type TerminationStage } from './api.ts'
 
 export { CARD, ProgressSteps, ProgressTimeline, Row, Section } from '../shared/requests.tsx'
 
-export const PAGE = 'mx-auto flex max-w-5xl flex-col gap-3 px-3 py-4 text-text min-[700px]:px-6'
+export const PAGE = 'mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6 text-text min-[700px]:px-8'
 
 export function PageTitle({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
@@ -29,7 +30,12 @@ export function StageBadge({ stage }: { stage: TerminationStage }) {
   )
 }
 
-/** Fila de una lista de bajas: abre su detalle. */
+/** Fila de una lista de bajas, con las iniciales del colaborador: abre su detalle. */
 export function ListRow({ id, ...props }: { id: number; title: string; subtitle: string; right: ReactNode; children?: ReactNode }) {
-  return <SharedListRow to={`/bajas/${id}`} {...props} />
+  return <SharedListRow to={`/bajas/${id}`} leading={<Avatar name={props.title} />} {...props} />
+}
+
+/** Encabezado de un grupo dentro de una lista («Ya validadas», «Atendidas»). */
+export function GroupTitle({ children }: { children: ReactNode }) {
+  return <h2 className="mt-2 text-xs font-bold tracking-wider text-secondary uppercase">{children}</h2>
 }

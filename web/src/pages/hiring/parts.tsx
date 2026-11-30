@@ -1,3 +1,4 @@
+import { BriefcaseBusiness } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { formatDate } from '../shared/format.ts'
 import { ListRow, ProgressSteps } from '../shared/requests.tsx'
@@ -15,7 +16,7 @@ import {
 
 // Piezas de Contratación. Las comunes a todas las solicitudes están en ../shared/requests.tsx.
 
-export const PAGE = 'mx-auto flex max-w-5xl flex-col gap-3 px-3 py-4 text-text min-[700px]:px-6'
+export const PAGE = 'mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6 text-text min-[700px]:px-8'
 
 export function PageTitle({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
@@ -51,6 +52,11 @@ export function HiringRow({ item, showRequester = false }: { item: Hiring; showR
   return (
     <ListRow
       to={`/contratacion/${item.id}`}
+      leading={
+        <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+          <BriefcaseBusiness size={18} />
+        </span>
+      }
       title={`${item.jobTitle} · ${positionsLabel(item.positions)}`}
       subtitle={[
         item.folio,

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ERROR_BOX, INPUT, messageOf } from '../admin/ui.ts'
+import { ERROR_BOX, messageOf } from '../admin/ui.ts'
 import { CARD } from '../shared/requests.tsx'
+import { FilterSelect, PendingPill, ResultCount, SearchBox, Toolbar } from '../shared/toolbar.tsx'
 import { hiringApi, STAGE_LABELS, type Hiring, type HiringStage } from './api.ts'
 import { HiringRow, PAGE, PageTitle } from './parts.tsx'
 
@@ -41,33 +42,32 @@ export default function ReviewPage() {
 
   return (
     <div className={PAGE}>
-      <PageTitle
-        title="Revisión"
-        subtitle={`Todas las solicitudes de vacante. ${
-          pendingCount === 0 ? 'No tienes ninguna por atender.' : `Tienes ${pendingCount} por atender.`
-        }`}
-      />
+      <PageTitle title="Revisión" subtitle="Todas las solicitudes de vacante.">
+        {items && <PendingPill count={pendingCount} label="por atender" empty="Nada por atender" />}
+      </PageTitle>
 
-      <div className="flex flex-wrap gap-2">
-        <select aria-label="Filtrar por estado" className={`${INPUT} w-auto`} value={filter} onChange={(event) => setFilter(event.target.value as Filter)}>
-          <option value="todo">Por atender</option>
-          <option value="all">Todas</option>
-          {(Object.keys(STAGE_LABELS) as HiringStage[]).map((stage) => (
-            <option key={stage} value={stage}>{STAGE_LABELS[stage]}</option>
-          ))}
-        </select>
-        <input
-          type="search"
-          aria-label="Buscar vacante"
+      <Toolbar>
+        <SearchBox
+          label="Buscar vacante"
           placeholder="Buscar por puesto, folio, departamento o solicitante"
-          className={`${INPUT} min-w-0 flex-1`}
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={setSearch}
         />
-      </div>
+        <FilterSelect
+          label="Filtrar por estado"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'todo', label: 'Por atender' },
+            { value: 'all', label: 'Todas' },
+            ...(Object.keys(STAGE_LABELS) as HiringStage[]).map((stage) => ({ value: stage, label: STAGE_LABELS[stage] })),
+          ]}
+        />
+      </Toolbar>
 
       {error && <p role="alert" className={ERROR_BOX}>{error}</p>}
-      {items && visible.length === 0 && <p className={`${CARD} p-4 text-sm text-muted`}>No hay solicitudes con este filtro.</p>}
+      {items && <ResultCount count={visible.length} singular="solicitud" plural="solicitudes" />}
+      {items && visible.length === 0 && <p className={`${CARD} p-6 text-center text-sm text-muted`}>No hay solicitudes con este filtro.</p>}
       {visible.map((item) => (
         <HiringRow key={item.id} item={item} showRequester />
       ))}

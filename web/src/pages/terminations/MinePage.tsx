@@ -1,7 +1,8 @@
 import { Plus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BUTTON_PRIMARY, ERROR_BOX, INPUT, messageOf } from '../admin/ui.ts'
+import { BUTTON_PRIMARY, ERROR_BOX, messageOf } from '../admin/ui.ts'
+import { FilterSelect, ResultCount, SearchBox, Toolbar } from '../shared/toolbar.tsx'
 import { formatDate, terminationsApi, TYPE_LABELS, type Termination } from './api.ts'
 import { CARD, ListRow, PAGE, PageTitle, ProgressSteps, StageBadge } from './parts.tsx'
 
@@ -57,39 +58,22 @@ export default function MinePage() {
 
       {items && (
         <>
-          <div role="tablist" aria-label="Filtrar solicitudes" className="grid grid-cols-2 gap-2 min-[700px]:grid-cols-4">
-            {GROUPS.map((item) => {
-              const count = items.filter(item.test).length
-              const selected = group === item.id
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => setGroup(item.id)}
-                  className={`${CARD} cursor-pointer px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent ${
-                    selected ? 'border-accent ring-2 ring-accent/30' : 'hover:bg-accent-soft'
-                  }`}
-                >
-                  <span className="block text-2xl font-bold">{count}</span>
-                  <span className="text-xs font-semibold text-muted">{item.label}</span>
-                </button>
-              )
-            })}
-          </div>
+          <Toolbar>
+            <SearchBox label="Buscar colaborador" placeholder="Buscar por nombre o número" value={search} onChange={setSearch} />
+            {/* Cada opción lleva su número: hace de resumen del panel. */}
+            <FilterSelect
+              label="Filtrar solicitudes"
+              width="sm:w-64"
+              value={group}
+              onChange={setGroup}
+              options={GROUPS.map((item) => ({ value: item.id, label: `${item.label} (${items.filter(item.test).length})` }))}
+            />
+          </Toolbar>
 
-          <input
-            type="search"
-            aria-label="Buscar colaborador"
-            placeholder="Buscar por nombre o número"
-            className={INPUT}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
+          <ResultCount count={visible.length} singular="solicitud" plural="solicitudes" />
 
           {visible.length === 0 && (
-            <p className={`${CARD} p-4 text-sm text-muted`}>
+            <p className={`${CARD} p-6 text-center text-sm text-muted`}>
               {items.length === 0 ? 'Aún no has solicitado ninguna baja.' : 'No hay solicitudes en este grupo.'}
             </p>
           )}

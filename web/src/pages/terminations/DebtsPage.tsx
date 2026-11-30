@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ERROR_BOX, messageOf } from '../admin/ui.ts'
 import { AREA_LABELS, formatDate, terminationsApi, type DebtTask } from './api.ts'
-import { CARD, ListRow, PAGE, PageTitle, ProgressSteps, StageBadge } from './parts.tsx'
+import { PendingPill } from '../shared/toolbar.tsx'
+import { CARD, GroupTitle, ListRow, PAGE, PageTitle, ProgressSteps, StageBadge } from './parts.tsx'
 
 // Controlling y Almacén: bajas por validar y ya validadas. La validación se hace en el detalle.
 export default function DebtsPage() {
@@ -30,13 +31,13 @@ export default function DebtsPage() {
 
   return (
     <div className={PAGE}>
-      <PageTitle
-        title="Validación de adeudos"
-        subtitle={pending.length === 0 ? 'No tienes bajas por validar.' : `Tienes ${pending.length} por validar.`}
-      />
+      <PageTitle title="Validación de adeudos" subtitle="Indica si el colaborador tiene adeudos con tu área antes de su baja.">
+        {tasks && <PendingPill count={pending.length} label="por validar" empty="Nada por validar" />}
+      </PageTitle>
       {error && <p role="alert" className={ERROR_BOX}>{error}</p>}
 
-      {tasks && pending.length === 0 && <p className={`${CARD} p-4 text-sm text-muted`}>Nada por validar.</p>}
+      {tasks && <GroupTitle>Por validar</GroupTitle>}
+      {tasks && pending.length === 0 && <p className={`${CARD} p-6 text-center text-sm text-muted`}>Nada por validar.</p>}
       {pending.map((task) => (
         <ListRow
           key={task.id}
@@ -53,7 +54,7 @@ export default function DebtsPage() {
         </ListRow>
       ))}
 
-      {done.length > 0 && <h2 className="mt-3 text-sm font-bold text-secondary">Ya validadas</h2>}
+      {done.length > 0 && <GroupTitle>Ya validadas</GroupTitle>}
       {done.map((task) => (
         <ListRow key={task.id} id={task.id} title={task.employeeName} subtitle={subtitle(task)} right={<StageBadge stage={task.stage} />}>
           <ProgressSteps progress={task.progress} />

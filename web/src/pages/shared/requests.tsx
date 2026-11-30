@@ -96,14 +96,30 @@ export function ProgressTimeline({ progress }: { progress: ProgressItem[] }) {
 }
 
 /** Fila de una lista: lo esencial y un enlace al detalle. Recuerda de qué lista se vino. */
-export function ListRow({ to, title, subtitle, right, children }: { to: string; title: string; subtitle: string; right: ReactNode; children?: ReactNode }) {
+export function ListRow({
+  to,
+  title,
+  subtitle,
+  right,
+  leading,
+  children,
+}: {
+  to: string
+  title: string
+  subtitle: string
+  right: ReactNode
+  /** Lo que va a la izquierda, p. ej. las iniciales de la persona. */
+  leading?: ReactNode
+  children?: ReactNode
+}) {
   const { pathname } = useLocation()
   return (
     <Link
       to={to}
       state={{ from: pathname }}
-      className={`${CARD} flex items-center gap-3 p-3 hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent`}
+      className={`${CARD} flex items-center gap-3 p-4 hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent`}
     >
+      {leading}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <strong className="truncate text-sm">{title}</strong>

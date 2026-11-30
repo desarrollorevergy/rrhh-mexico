@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ERROR_BOX, messageOf } from '../admin/ui.ts'
 import { formatDate, terminationsApi, type ItTask } from './api.ts'
-import { CARD, ListRow, PAGE, PageTitle } from './parts.tsx'
+import { PendingPill } from '../shared/toolbar.tsx'
+import { CARD, GroupTitle, ListRow, PAGE, PageTitle } from './parts.tsx'
 
 // IT / Sistemas: bajas procesadas por RRHH. Mientras no haya avisos por correo, esta lista hace de
 // aviso. La marca de «atendida» está en el detalle.
@@ -44,18 +45,14 @@ export default function ItPage() {
 
   return (
     <div className={PAGE}>
-      <PageTitle
-        title="Bajas para IT"
-        subtitle={
-          pending.length === 0
-            ? 'No hay bajas pendientes de atender.'
-            : 'Desactiva cuentas y licencias (M365, ERP, accesos) y recoge los equipos asignados.'
-        }
-      />
+      <PageTitle title="Bajas para IT" subtitle="Desactiva cuentas y licencias (M365, ERP, accesos) y recoge los equipos asignados.">
+        {tasks && <PendingPill count={pending.length} label="por atender" empty="Nada por atender" />}
+      </PageTitle>
       {error && <p role="alert" className={ERROR_BOX}>{error}</p>}
-      {tasks && tasks.length === 0 && <p className={`${CARD} p-4 text-sm text-muted`}>Aún no hay bajas procesadas.</p>}
+      {tasks && tasks.length === 0 && <p className={`${CARD} p-6 text-center text-sm text-muted`}>Aún no hay bajas procesadas.</p>}
+      {pending.length > 0 && <GroupTitle>Por atender</GroupTitle>}
       {pending.map(row)}
-      {done.length > 0 && <h2 className="mt-3 text-sm font-bold text-secondary">Atendidas</h2>}
+      {done.length > 0 && <GroupTitle>Atendidas</GroupTitle>}
       {done.map(row)}
     </div>
   )
