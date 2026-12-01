@@ -34,7 +34,12 @@ export interface AppConfig {
   db?: DbConfig
   /** Aplicar las migraciones pendientes al arrancar. Pensado para Azure. */
   migrateOnStart?: boolean
+  /** Clave compartida con la app anterior (Supabase) para /api/sync. Sin ella no se monta. */
+  syncSecret?: string
 }
+
+/** Longitud mínima de SYNC_SECRET: una clave corta se adivina. */
+export const SYNC_SECRET_MIN_LENGTH = 32
 
 function loadDbConfig(env: NodeJS.ProcessEnv): DbConfig | undefined {
   const server = env.DB_SERVER?.trim()
@@ -78,7 +83,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     }
   }
 
+  const syncSecret = env.SYNC_SECRET?.trim()
+  if (syncSecret && syncSecret.length < SYNC_SECRET_MIN_LENGTH) {
+    throw new Error(`SYNC_SECRET debe tener al menos ${SYNC_SECRET_MIN_LENGTH} caracteres.`)
+  }
+
+  const config: AppConfig = { devAuth, groupIds }
   const db = loadDbConfig(env)
-  if (!db) return { devAuth, groupIds }
-  return env.DB_MIGRATE_ON_START === 'true' ? { devAuth, groupIds, db, migrateOnStart: true } : { devAuth, groupIds, db }
+  if (db) {
+    config.db = db
+    if (env.DB_MIGRATE_ON_START === 'true') config.migrateOnStart = true
+  }
+  if (syncSecret) config.syncSecret = syncSecret
+  return config
 }

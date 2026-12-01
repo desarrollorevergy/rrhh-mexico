@@ -1,4 +1,4 @@
-import { ChevronRight, Download, Plus } from 'lucide-react'
+import { ChevronRight, Download, Plus, Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { saveFile } from '../../api/client.ts'
@@ -6,6 +6,12 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_BOX, INPUT, messageOf } from '.
 import { employeesApi, initialsOf, type EmployeeSummary } from './employees.ts'
 
 type StatusFilter = 'active' | 'inactive' | 'all'
+
+const STATUS_OPTIONS: { id: StatusFilter; label: string }[] = [
+  { id: 'active', label: 'Activos' },
+  { id: 'inactive', label: 'Bajas' },
+  { id: 'all', label: 'Todos' },
+]
 
 export function StatusBadge({ isActive }: { isActive: boolean }) {
   return (
@@ -71,6 +77,12 @@ export function EmployeesTab({ canCreate, teamOnly }: { canCreate: boolean; team
     }
   }, [])
 
+  const counts = useMemo(() => {
+    const list = employees ?? []
+    const active = list.filter((employee) => employee.isActive).length
+    return { active, inactive: list.length - active, all: list.length }
+  }, [employees])
+
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase()
     return (employees ?? []).filter((employee) => {
@@ -95,59 +107,111 @@ export function EmployeesTab({ canCreate, teamOnly }: { canCreate: boolean; team
   if (loadError) return <p className={ERROR_BOX}>{loadError}</p>
   if (!employees) return null
 
+  const emptyMessage =
+    teamOnly && employees.length === 0 ? 'No tienes personas a tu cargo.' : 'Sin empleados con este filtro.'
+
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Buscar por nombre, número, puesto, departamento o analítica"
-          aria-label="Buscar empleado"
-          className={`${INPUT} min-w-0 flex-1`}
-        />
-        {!teamOnly && (
-          <select aria-label="Filtrar por estatus" className={`${INPUT} w-auto`} value={status} onChange={(event) => setStatus(event.target.value as StatusFilter)}>
-            <option value="active">Activos</option>
-            <option value="inactive">Bajas</option>
-            <option value="all">Todos</option>
-          </select>
-        )}
-        {canCreate && (
-          // Lleva datos sensibles: solo RRHH (la API también lo exige).
-          <button
-            type="button"
-            onClick={() => void downloadExcel()}
-            disabled={downloading}
-            className={`${BUTTON_SECONDARY} flex items-center gap-1.5`}
-          >
-            <Download size={16} aria-hidden="true" /> {downloading ? 'Generando…' : 'Descargar Excel'}
-          </button>
-        )}
-        {canCreate && (
-          <Link to="/empleados/nuevo" className={`${BUTTON_PRIMARY} flex items-center gap-1.5`}>
-            <Plus size={16} aria-hidden="true" /> Nuevo empleado
-          </Link>
-        )}
+      {/* Barra de herramientas: búsqueda a la izquierda; estatus y acciones de RRHH a la derecha. */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            size={16}
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint"
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Buscar por nombre, número, puesto, departamento o analítica"
+            aria-label="Buscar empleado"
+            className={`${INPUT} pl-9`}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {!teamOnly && (
+            // Ancho fijo en el contenedor: INPUT trae `w-full`.
+            <div className="w-40">
+              <select
+                aria-label="Filtrar por estatus"
+                className={INPUT}
+                value={status}
+                onChange={(event) => setStatus(event.target.value as StatusFilter)}
+              >
+                {STATUS_OPTIONS.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label} ({counts[option.id]})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {canCreate && (
+            // Lleva datos sensibles: solo RRHH (la API también lo exige).
+            <button
+              type="button"
+              onClick={() => void downloadExcel()}
+              disabled={downloading}
+              title="Descargar en Excel todos los datos de los empleados activos"
+              className={`${BUTTON_SECONDARY} flex items-center gap-1.5`}
+            >
+              <Download size={16} aria-hidden="true" /> {downloading ? 'Generando…' : 'Excel'}
+            </button>
+          )}
+          {canCreate && (
+            <Link to="/empleados/nuevo" className={`${BUTTON_PRIMARY} flex items-center gap-1.5`}>
+              <Plus size={16} aria-hidden="true" /> Nuevo empleado
+            </Link>
+          )}
+        </div>
       </div>
 
       {downloadError && <p className={`${ERROR_BOX} mt-3`}>{downloadError}</p>}
 
-      <p className="mt-3 text-xs text-muted">
+      <p className="mt-4 mb-2 text-xs text-muted">
         {visible.length === 1 ? '1 empleado' : `${visible.length} empleados`}
       </p>
 
-      <div className="mt-1 overflow-x-auto rounded-2xl border border-border bg-surface shadow-sm">
-        <table className="w-full min-w-[820px] text-left text-sm">
+      {/* Móvil: lista compacta de tarjetas. */}
+      <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface shadow-sm md:hidden">
+        {visible.map((employee) => (
+          <li key={employee.id}>
+            <Link
+              to={`/empleados/${employee.id}`}
+              className="flex items-center gap-3 px-4 py-3 hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <Avatar name={employee.fullName} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold text-text">{employee.fullName}</span>
+                  <StatusBadge isActive={employee.isActive} />
+                </div>
+                <div className="truncate text-xs text-muted">
+                  <span className="font-mono">{employee.employeeNumber}</span>
+                  {employee.jobTitle && ` · ${employee.jobTitle}`}
+                </div>
+                {employee.departmentName && <div className="truncate text-xs text-muted">{employee.departmentName}</div>}
+              </div>
+              <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-muted" />
+            </Link>
+          </li>
+        ))}
+        {visible.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted">{emptyMessage}</li>}
+      </ul>
+
+      {/* Escritorio: tabla. Puesto y departamento van juntos para dar aire a cada columna. */}
+      <div className="hidden overflow-hidden rounded-2xl border border-border bg-surface shadow-sm md:block">
+        <table className="w-full text-left text-sm">
           <thead className="border-b border-border text-[11px] tracking-wide text-muted uppercase">
             <tr>
               <th className="px-4 py-3 font-semibold">Empleado</th>
-              <th className="px-4 py-3 font-semibold">Núm.</th>
-              <th className="px-4 py-3 font-semibold">Puesto</th>
-              <th className="px-4 py-3 font-semibold">Departamento</th>
-              <th className="px-4 py-3 font-semibold">Analítica</th>
-              <th className="px-4 py-3 font-semibold">Estatus</th>
-              <th className="px-2 py-3" aria-label="Abrir" />
+              <th className="w-32 px-4 py-3 font-semibold">Núm.</th>
+              <th className="px-4 py-3 font-semibold">Puesto y departamento</th>
+              <th className="px-4 py-3 font-semibold max-lg:hidden">Analítica</th>
+              <th className="w-28 px-4 py-3 font-semibold">Estatus</th>
+              <th className="w-10 px-2 py-3" aria-label="Abrir" />
             </tr>
           </thead>
           <tbody>
@@ -157,7 +221,7 @@ export function EmployeesTab({ canCreate, teamOnly }: { canCreate: boolean; team
                 className="cursor-pointer border-b border-border last:border-0 hover:bg-accent-soft"
                 onClick={() => void navigate(`/empleados/${employee.id}`)}
               >
-                <td className="px-4 py-2.5">
+                <td className="px-4 py-3">
                   <div className="flex items-center gap-3">
                     <Avatar name={employee.fullName} />
                     <div className="min-w-0">
@@ -173,10 +237,12 @@ export function EmployeesTab({ canCreate, teamOnly }: { canCreate: boolean; team
                     </div>
                   </div>
                 </td>
-                <td className="px-4 py-2.5 font-mono text-xs text-secondary">{employee.employeeNumber}</td>
-                <td className="px-4 py-2.5">{employee.jobTitle ?? <span className="text-faint">—</span>}</td>
-                <td className="px-4 py-2.5">{employee.departmentName ?? <span className="text-faint">—</span>}</td>
-                <td className="px-4 py-2.5">
+                <td className="px-4 py-3 font-mono text-xs text-secondary">{employee.employeeNumber}</td>
+                <td className="px-4 py-3">
+                  <div className={employee.jobTitle ? 'font-medium' : 'text-faint'}>{employee.jobTitle ?? 'Sin puesto'}</div>
+                  <div className="text-xs text-muted">{employee.departmentName ?? 'Sin departamento'}</div>
+                </td>
+                <td className="px-4 py-3 max-lg:hidden">
                   {employee.projectCode ? (
                     <>
                       <div className="font-mono text-xs">{employee.projectCode}</div>
@@ -186,18 +252,18 @@ export function EmployeesTab({ canCreate, teamOnly }: { canCreate: boolean; team
                     <span className="text-faint">—</span>
                   )}
                 </td>
-                <td className="px-4 py-2.5">
+                <td className="px-4 py-3">
                   <StatusBadge isActive={employee.isActive} />
                 </td>
-                <td className="px-2 py-2.5 text-muted">
+                <td className="px-2 py-3 text-muted">
                   <ChevronRight size={18} aria-hidden="true" />
                 </td>
               </tr>
             ))}
             {visible.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-muted">
-                  {teamOnly && employees.length === 0 ? 'No tienes personas a tu cargo.' : 'Sin empleados con este filtro.'}
+                <td colSpan={6} className="px-4 py-8 text-center text-muted">
+                  {emptyMessage}
                 </td>
               </tr>
             )}

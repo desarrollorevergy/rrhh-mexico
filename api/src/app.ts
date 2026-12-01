@@ -16,6 +16,11 @@ import { createPayrollService } from './timesheet/payroll.js'
 import { payrollRouter, timesheetRouter } from './timesheet/routes.js'
 import { createTimesheetService } from './timesheet/service.js'
 import { createTeamService } from './timesheet/team.js'
+import { syncRouter } from './sync/routes.js'
+import { hiringRouter } from './hiring/routes.js'
+import { createHiringService } from './hiring/service.js'
+import { terminationsRouter } from './terminations/routes.js'
+import { createTerminationService } from './terminations/service.js'
 
 // Front compilado. La ruta vale igual en desarrollo (api/src, con tsx) y compilado
 // (api/dist): los dos están a dos niveles de la raíz del repo.
@@ -53,6 +58,12 @@ export function createApp(options: AppOptions = {}): Express {
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok' })
   })
+
+  // Sincronización desde la app anterior (Supabase): la llama un servidor, no una persona.
+  // Va antes de la autenticación de usuarios y se protege con SYNC_SECRET.
+  if (config.db && config.syncSecret) {
+    app.use('/api/sync', syncRouter(config.db, config.syncSecret))
+  }
 
   // Solo en local: usuario simulado y lista de usuarios de prueba para el selector.
   if (config.devAuth) {
@@ -117,6 +128,8 @@ export function createApp(options: AppOptions = {}): Express {
         createAbsenceReviewService({ db: config.db, approvals }),
       ),
     )
+    app.use('/api/hiring', hiringRouter(config.db, createHiringService({ db: config.db, approvals })))
+    app.use('/api/terminations', terminationsRouter(config.db, createTerminationService({ db: config.db, approvals })))
     app.use('/api/approvals', approvalsRouter(config, config.db, approvals))
   }
 

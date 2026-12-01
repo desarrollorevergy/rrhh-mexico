@@ -77,6 +77,52 @@ export async function seed(config: DbConfig): Promise<void> {
         WHERE email = @email`)
   }
 
+  // Expediente completo de los usuarios de prueba que lo traen. Solo la primera vez (sin RFC),
+  // para no pisar lo que se cambie después desde la app.
+  for (const user of DEV_USERS) {
+    const file = user.file
+    if (!file) continue
+    await pool
+      .request()
+      .input('email', sql.NVarChar(254), user.email)
+      .input('jobTitle', sql.NVarChar(100), file.jobTitle)
+      .input('projectCode', sql.NVarChar(20), file.projectCode)
+      .input('rfc', sql.NVarChar(13), file.rfc)
+      .input('nss', sql.NVarChar(11), file.nss)
+      .input('curp', sql.NVarChar(18), file.curp)
+      .input('personalEmail', sql.NVarChar(254), file.personalEmail)
+      .input('personalPhone', sql.NVarChar(30), file.personalPhone)
+      .input('workPhone', sql.NVarChar(30), file.workPhone)
+      .input('maritalStatus', sql.NVarChar(20), file.maritalStatus)
+      .input('emergencyName', sql.NVarChar(200), file.emergencyContactName)
+      .input('emergencyPhone', sql.NVarChar(30), file.emergencyContactPhone)
+      .input('bloodType', sql.NVarChar(3), file.bloodType)
+      .input('homeAddress', sql.NVarChar(500), file.homeAddress)
+      .input('sizePants', sql.NVarChar(20), file.sizePants)
+      .input('sizeTshirt', sql.NVarChar(20), file.sizeTshirt)
+      .input('sizeShoes', sql.NVarChar(20), file.sizeShoes)
+      .input('sizeJacket', sql.NVarChar(20), file.sizeJacket)
+      .input('sizeShirt', sql.NVarChar(20), file.sizeShirt)
+      .input('contractType', sql.NVarChar(20), file.contractType)
+      .input('contractStart', sql.Date, file.contractStart)
+      .input('contractEnd', sql.Date, file.contractEnd)
+      .input('criminalRecordLetter', sql.Bit, file.criminalRecordLetter)
+      .query(`
+        UPDATE employees SET
+          job_title = @jobTitle,
+          project_id = (SELECT id FROM projects WHERE code = @projectCode),
+          rfc = @rfc, nss = @nss, curp = @curp,
+          personal_email = @personalEmail, personal_phone = @personalPhone, work_phone = @workPhone,
+          marital_status = @maritalStatus,
+          emergency_contact_name = @emergencyName, emergency_contact_phone = @emergencyPhone,
+          blood_type = @bloodType, home_address = @homeAddress,
+          size_pants = @sizePants, size_tshirt = @sizeTshirt, size_shoes = @sizeShoes,
+          size_jacket = @sizeJacket, size_shirt = @sizeShirt,
+          contract_type = @contractType, contract_start = @contractStart, contract_end = @contractEnd,
+          criminal_record_letter = @criminalRecordLetter
+        WHERE email = @email AND rfc IS NULL`)
+  }
+
   for (const code of PROJECT_CODES) {
     await pool
       .request()

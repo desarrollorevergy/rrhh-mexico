@@ -62,7 +62,7 @@ GitHub Actions despliega en producción en cada push a `main`. El detalle (paque
 - **Migraciones:** scripts numerados en `db/migrations/` (`001_base.sql`, ...). `api/src/db/migrate.ts` aplica los pendientes en orden, cada uno en una transacción, y los anota en la tabla `schema_migrations`. Un script ya aplicado **no se edita**: los cambios van en un script nuevo. No usar `GO`.
 - **Tablas actuales:** `departments`, `employees` (con `supervisor_id` y, desde la migración 010, el expediente completo con datos sensibles: RFC, NSS, CURP, domicilio, tipo de sangre), `projects` (analíticas), `holidays`, las del motor de aprobaciones, las del Parte de Horas y las de ausencias.
 - **Varias sentencias que dependen unas de otras en una migración:** SQL Server compila el script entero antes de ejecutarlo, así que un índice o un `UPDATE` sobre una columna añadida en el mismo script falla. Como no se puede usar `GO`, esas sentencias van dentro de `EXEC('...')` (ver `010_employee_file.sql`).
-- **Datos de prueba:** `api/src/db/seed.ts` crea un empleado por cada usuario de prueba de `devUsers.ts`, con fecha de ingreso ficticia. El administrador de prueba tiene ficha completa (ingreso y supervisor: «Supervisor de Prueba») para poder probar los módulos entrando como administrador. No se ejecuta sin `DEV_AUTH=true`.
+- **Datos de prueba:** `api/src/db/seed.ts` crea un empleado por cada usuario de prueba de `devUsers.ts`, con fecha de ingreso ficticia. El administrador de prueba tiene ficha completa (ingreso y supervisor: «Supervisor de Prueba») para poder probar los módulos entrando como administrador. «Colaborador Completo de Prueba» (`dev-colaborador-completo`, PRUEBA-010) tiene el expediente entero relleno con datos inventados (campo `file` en `devUsers.ts`), para probar Ficha, Vacaciones y Bajas sin tocar al «Colaborador de Prueba»; el seed lo rellena solo la primera vez (si no tiene RFC). No se ejecuta sin `DEV_AUTH=true`.
 - **Enlace usuario ↔ empleado:** por **correo** (confirmado el 2026-11-13). La columna `entra_object_id` queda reservada, sin uso.
 - **Sin base de datos configurada** (`DB_SERVER` vacío, como hoy en Azure) la API arranca igual y nadie es Supervisor.
 - **Pruebas:** las de base de datos corren contra la base local y se omiten donde no hay `DB_SERVER` (GitHub Actions).
@@ -122,6 +122,7 @@ Entra a todos los módulos y **actúa**: hace lo mismo que RRHH y que el supervi
 - Logo de Revergy en la cabecera.
 - Limpio, **responsive** (el fichaje se usa sobre todo desde el **móvil**) y con **modo claro/oscuro**.
 - Los colores se definen como variables CSS (tokens) en un único lugar.
+- **Solicitudes y fichas (regla del usuario, 2026-11-17):** la información de una solicitud o un registro **no se muestra entera en una tarjeta de lista**. Patrón: **lista compacta** (lo esencial, estado y seguimiento por pasos) → **página de detalle** con toda la información por secciones, el seguimiento (quién, cuándo, qué dijo) y las **acciones** de quien consulta. Referencias: Ficha de Empleado (`/empleados/:id`) y Bajas (`/bajas/:id`). Aplicarlo en los módulos nuevos. Vacaciones y la supervisión del Parte de Horas se quedan como están por decisión del usuario (2026-11-17); se mejorarán más adelante.
 - Carcasa común: cabecera y área de contenido. **Sin menú lateral**: el menú es la pantalla de inicio «Módulos de la Plataforma», una rejilla de tarjetas igual a la pantalla `homeModulos` de la Power App (1/2/3 columnas según el ancho). El logo de la cabecera vuelve al inicio. Los módulos se declaran en `web/src/navigation/modules.ts`; los no construidos se muestran como «Próximamente».
 
 ## Motor de aprobaciones (genérico)
@@ -152,7 +153,7 @@ Por decisión del usuario se deja aquí para avanzar con los demás módulos. Et
 4. Validar el formato del CSV de nómina con quien hace la nómina.
 5. Pantalla de mantenimiento de analíticas para Controlling.
 
-Al pausar, `main` (producción) llegaba hasta el rol Administrador: le faltaban la ficha automática y las etapas 7 y 8, que estaban solo en `dev`.
+El 2026-11-17 el usuario fusionó en `main` (PR #6) todo lo hecho hasta entonces (Parte de Horas etapas 1-8, Vacaciones etapas 1-5 y Ficha de Empleado etapas 1-6) para pruebas funcionales en producción.
 
 ### Referencia existente
 
@@ -195,6 +196,10 @@ El detalle de las etapas 3 a 8 (rutas, tablas y reglas confirmadas) está en `ap
 ### Importar datos de la app anterior
 
 **`data/` tiene datos personales reales (RFC, correos personales) y está en `.gitignore`: nunca se sube.** El importador (`api/src/db/importLegacy.ts`), sus comandos y sus reglas están en la skill `importar-app-anterior` (`.claude/skills/importar-app-anterior/SKILL.md`).
+
+### Copia en vivo desde la app anterior (2026-11-25)
+
+Mientras siga en uso la app anterior, cada fichaje de entrada y salida que se hace allí llega a `time_entries` por `POST /api/sync/fichajes` (`api/src/sync/`), enviado por la Edge Function `copiar-fichaje-azure` de Supabase. Va **antes** de la autenticación de usuarios y se protege con la clave compartida `SYNC_SECRET` (sin ella la ruta no se monta); en App Service la ruta está excluida de Easy Auth. Reglas: las del importador, fusionando como la app anterior (entrada más temprana, una salida guardada no se cambia) y sin tocar jornadas aprobadas o con horas corregidas. Puesta en marcha y fallos: `docs/sincronizacion-supabase.md`.
 
 ### Datos que registra el colaborador cada día
 
@@ -310,6 +315,76 @@ El usuario revisó las etapas 2 a 4 en el navegador y las dio por buenas el 2026
 6. Incapacidad con documento IMSS (Azure Blob Storage) — **pendiente por decisión del usuario (2026-11-16)**: por ahora no se adjuntan archivos.
 
 También quedan pendientes los avisos por correo (supervisor, RRHH y colaborador): solo existe el punto de enganche.
+
+## Módulo 02 — Contratación (en curso desde el 2026-11-17)
+
+### Reglas confirmadas (2026-11-17)
+
+- **Flujo:** el responsable pide la vacante → RRHH da el visto bueno → Dirección la autoriza; solo entonces queda abierta. Después: candidatos, evaluación técnica y contratación.
+- **Quién la crea:** el responsable (quien tiene gente a su cargo) y RRHH. Quién ve qué: el responsable, las suyas; RRHH y Dirección, todas; el colaborador no tiene acceso.
+- **Datos:** puesto (texto libre por ahora; más adelante se enlaza a Perfiles de Puesto para traer los requisitos), departamento (catálogo), analítica (catálogo; pasará a la ficha del contratado), número de plazas, motivo, tipo de contrato, fecha de ingreso y requisitos (escolaridad, experiencia y conocimientos técnicos, obligatorios).
+- **Motivo:** Nuevo, Sustitución, Incremento de actividad o Cobertura de vacaciones. En «Sustitución» no se indica a quién se sustituye.
+- **Tipo de contrato:** indefinido o por proyecto.
+- **Fecha de ingreso:** al menos 14 días naturales después de la solicitud.
+- **Rechazo:** RRHH o Dirección, con motivo obligatorio; es definitivo. Al aprobar, el comentario es opcional.
+- **Cancelar:** quien la creó puede cancelarla mientras nadie la haya tratado aún.
+- **Candidatos:** entran a mano (RRHH) y, más adelante, desde Recepción de CVs (módulo 04). Por ahora sin adjuntos.
+- **Candidatos (confirmado el 2026-11-17):** cada candidato vive una sola vez en el **Banco de Talentos** y se **vincula** a las vacantes (puede estar en varias). Datos: nombre (obligatorio), correo, teléfono (al menos uno de los dos), escolaridad, experiencia resumida, origen (correo, recomendación, bolsa de trabajo, otro) y notas de RRHH. Solo se vinculan a vacantes **autorizadas** por Dirección. El responsable ve cada candidato en cuanto RRHH lo vincula. **Elige quien pidió la vacante** (si la pidió RRHH, esa persona de RRHH): «pasa a evaluación» o «descartar» con motivo; puede deshacer su decisión. RRHH puede desvincular un candidato mientras no se haya revisado. **Dirección** ve solo la vacante y su estado, no los candidatos.
+- **Interpretado (respuesta «sí se puede» a dos preguntas):** el descarte exige motivo y la decisión se puede deshacer (desde la etapa 3, solo mientras el candidato no tenga evaluación).
+- **Evaluación técnica:** mientras no haya integración con Microsoft Forms, RRHH anota el resultado a mano, con el enlace al formulario.
+- **Evaluación técnica (confirmado el 2026-11-17):** resultado **numérico**; **un enlace de formulario por vacante** (el mismo examen para todos); la registra **RRHH**, con observaciones opcionales; **no se corrige** una vez registrada; la ven RRHH y quien pidió la vacante. Tras evaluar, **quien pidió la vacante decide** (puede descartar con motivo); un candidato evaluado ya no vuelve a «Sin revisar».
+- **Aplicado sin confirmar expresamente (etapa 3):** calificación de 0 a 100 con hasta dos decimales; sin calificación mínima (decide el responsable); solo se evalúa a quien «pasa a evaluación»; RRHH puede poner o cambiar el enlace del formulario mientras la vacante está autorizada; el enlace no es obligatorio para registrar el resultado.
+- **Contratación:** se crea la ficha del contratado; el número de empleado y el correo de empresa se pueden capturar en ese momento o después.
+- **Varias plazas:** la vacante se cierra sola al cubrir todas.
+- **Aplicado sin confirmar expresamente:** folio `SC-0001` (como la Power App); máximo 50 plazas; Dirección no pide vacantes (solo autoriza); el departamento de quien pide se propone por defecto; el administrador no decide sobre una vacante que él mismo pidió, salvo con «Ver como RRHH/Dirección».
+
+### Cómo está implementado
+
+- **Datos:** migración `012_hiring_requests.sql` (`hiring_requests`). Estado e historial en el motor (`hiring_request`: RRHH → Dirección, cancelable; el módulo solo deja cancelar si nadie la ha tratado).
+- **API** (`api/src/hiring/`): reglas puras en `rules.ts`, lógica y seguimiento (Solicitud → RRHH → Dirección → Vacante abierta) en `service.ts`, rutas `/api/hiring` en `routes.ts`: `options`, crear, `mine`, `all`, `:id`, `:id/approve` (comentario opcional), `:id/reject` (motivo), `:id/cancel`. El colaborador sin otro rol recibe 403 en todo el módulo.
+- **Front** (`web/src/pages/hiring/`): `/contratacion` lleva a la primera pantalla del rol; «Mis solicitudes» (panel con contadores; + `/contratacion/nueva`) y «Revisión» (RRHH y Dirección). Cada fila abre `/contratacion/:id` con datos, requisitos, acciones y seguimiento.
+- **Candidatos (etapa 2):** migración `013_talent_candidates.sql`: `talent_candidates` (Banco de Talentos; correo único; al menos correo o teléfono) y `hiring_candidates` (vínculo con la vacante: `pending` / `shortlisted` / `discarded`, con quién decidió y motivo del descarte). Acceso a datos en `api/src/hiring/candidates.ts`; permisos en `service.ts`. Rutas: `:id/talent?q=` (búsqueda en el banco, solo RRHH), `:id/candidates` (vincular uno del banco o dar de alta uno nuevo), `:id/candidates/:linkId/remove|shortlist|discard|undo`. El detalle trae `candidates` solo para RRHH y quien la pidió (Dirección recibe `null`) y `candidateSummary` (conteos, sin datos personales) para todos. Front: sección «Candidatos» en el detalle de la vacante → `/contratacion/:id/candidatos/:linkId` (datos, acciones y seguimiento) y `/contratacion/:id/candidatos/nuevo` (buscar en el banco o alta nueva). `useHiring.ts` carga el detalle y recarga tras cada acción.
+- **Evaluación técnica (etapa 3):** migración `014_hiring_evaluation.sql`: `hiring_requests.evaluation_form_url` (enlace de Forms de la vacante) y en `hiring_candidates` la calificación, observaciones, quién y cuándo. Rutas `:id/form-url` y `:id/candidates/:linkId/evaluate` (solo RRHH; el `UPDATE` exige que no esté evaluado, así no se corrige). Pasar a evaluación solo desde «sin revisar»; descartar, también a un evaluado; deshacer, no si ya está evaluado. Front: bloque «Evaluación técnica» con el enlace en la sección Candidatos y formulario de resultado en la página del candidato.
+- **Aplicado sin confirmar expresamente (etapa 2):** RRHH no edita los datos de un candidato ya registrado (llegará con el módulo 04); la búsqueda del banco es solo para RRHH; un correo repetido no crea otro candidato, avisa para vincular el existente.
+- **Piezas comunes de solicitudes:** `web/src/pages/shared/requests.tsx` (fila de lista, seguimiento compacto y línea de tiempo, secciones del detalle) y `shared/format.ts`. Las usan Bajas y Contratación; usarlas en los módulos nuevos.
+
+### Etapas
+
+1. Solicitud y aprobaciones (RRHH → Dirección) — **hecha el 2026-11-17**, con pruebas; el usuario la revisó en el navegador y la dio por buena.
+2. Candidatos: RRHH los registra (a mano; después también desde Recepción de CVs) y el responsable elige quién pasa a evaluación — **hecha el 2026-11-17**, con pruebas; el usuario probó en el navegador agregar y aceptar candidatos.
+3. Evaluación técnica: resultado a mano con enlace a Microsoft Forms. — **hecha el 2026-11-17**, con pruebas; el usuario la revisó en el navegador.
+4. Contratación: elegir ganador, crear la ficha y cerrar la vacante al cubrir las plazas.
+
+## Módulo 03 — Solicitudes de Baja (en curso desde el 2026-11-17)
+
+### Reglas confirmadas (2026-11-17)
+
+- **Tipos:** despido, renuncia y término de contrato.
+- **Quién la crea:** el responsable directo del colaborador (su equipo directo) y RRHH (cualquier empleado activo).
+- **Datos:** colaborador, fecha propuesta, tipo y motivo. Departamento y analítica se toman de la ficha, sin cambiarlos.
+- **Fecha propuesta:** al menos 3 días laborables (lunes a viernes) después de la solicitud.
+- **Encuesta de salida:** 5 criterios del 1 al 5, todos obligatorios: calidad de trabajo, proactividad, asistencia, trabajo en equipo y cumplimiento de normas de seguridad.
+- **Flujo:** despido → Dirección (si rechaza, la baja queda rechazada); después, Controlling y Almacén en paralelo; después, RRHH. Sin despido, empieza en Controlling y Almacén.
+- **Adeudos:** Controlling y Almacén marcan sí / no; si es sí, deben dar el detalle.
+- **RRHH:** si hubo adeudos, anota cómo se resolvieron antes de procesar la baja. Al procesarla, la ficha pasa a **Baja** y la fecha efectiva queda como **Baja IMSS**.
+- **Cancelar y rechazar:** quien la creó puede cancelarla mientras no esté procesada; RRHH puede rechazarla con motivo en cualquier momento, y eso se notifica (por ahora solo el punto de enganche).
+- **IT:** mientras no haya correos, una pantalla con las bajas procesadas y la marca «cuentas y equipos atendidos».
+- **Quién ve qué:** el colaborador **no tiene acceso al módulo**. Controlling, Almacén e IT ven solo nombre, puesto, departamento y fecha (IT también el correo); ni motivo ni encuesta. Dirección ve solo los despidos.
+- **Pendiente por decisión del usuario:** adjuntar documentos (carta de renuncia, evaluación…), que necesita Azure Blob, y los avisos por correo.
+- **Aplicado sin confirmar expresamente:** los festivos del calendario tampoco cuentan como días laborables para la fecha mínima; un colaborador solo puede tener una baja en curso; «Mis solicitudes» muestra las que creó cada uno (el responsable no ve las que RRHH creó para su equipo); Dirección ve motivo y encuesta de los despidos; procesar la baja no reasigna a las personas a cargo del que se va (la pantalla avisa a RRHH para que lo haga en la Ficha); el administrador no procesa una baja que él mismo creó (regla de solicitudes propias), salvo con «Ver como RRHH».
+
+### Cómo está implementado
+
+- **Datos:** migración `011_terminations.sql` (`termination_requests`, con la encuesta y lo que hacen RRHH e IT, y `termination_debt_checks`, una validación por área).
+- **Motor:** tipo `termination_request` (adeudos en paralelo → RRHH); el despido se crea con `TERMINATION_STEPS_DISMISSAL` (Dirección primero). Para Bajas el motor ganó `decide(..., asRole)` (en nombre de qué rol decide en un paso con varios) y `overrideReject` (rechazo fuera de turno; el permiso lo comprueba el módulo).
+- **API** (`api/src/terminations/`): reglas puras en `rules.ts`, lógica en `service.ts`, rutas `/api/terminations` en `routes.ts`: `candidates`, crear, `mine`, `:id/cancel`, `review`, `:id/direction/approve|reject`, `:id/process`, `:id/reject`, `debts`, `:id/debts/:area`, `it`, `:id/it-done`. El colaborador sin otro rol recibe 403 en todo el módulo.
+- **Front** (`web/src/pages/terminations/`): `/bajas` lleva a la primera pantalla del rol; menú inferior con «Mis solicitudes» (panel de seguimiento con contadores; + `/bajas/nueva`), «Revisión», «Adeudos» e «IT». Las listas son compactas y cada fila abre `/bajas/:id` (`DetailPage.tsx`): datos, encuesta, adeudos, seguimiento y acciones. Tras cualquier acción, también si falla, el detalle se vuelve a cargar. Tarjeta 03 visible para responsable, RRHH, Dirección, Controlling, Almacén e IT.
+- **Seguimiento** (`api/src/terminations/progress.ts`, función pura): Solicitud → Dirección (solo despido) → Controlling → Almacén → RRHH → IT, cada paso con estado, quién y cuándo. `GET /api/terminations/:id` devuelve el detalle según el rol: `full`, `debts` (sin motivo, encuesta ni paso de Dirección) o `it`; a quien no le toca, 404.
+
+### Etapas
+
+1. a 6. Datos, responsable, Dirección, adeudos, RRHH e IT — **hechas en código el 2026-11-17**, con pruebas. Falta verlas en el navegador.
+7. Adjuntos (Azure Blob) y avisos por correo — pendientes por decisión del usuario.
 
 ## Dudas pendientes (no decidir sin confirmar)
 

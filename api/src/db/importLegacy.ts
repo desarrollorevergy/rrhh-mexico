@@ -20,9 +20,9 @@ import { closePool, getPool } from './pool.js'
 // - Las analíticas que no estén en el catálogo se añaden sin nombre.
 // - Los registros de cuentas que no están entre los usuarios importados se dejan fuera.
 
-const TIME_ZONE = 'America/Mexico_City'
+export const TIME_ZONE = 'America/Mexico_City'
 /** Solo se crean analíticas con forma de código real, p. ej. MX0097101 o MX0097101-01. */
-const PROJECT_CODE = /^MX\d{7}(-\d{2})?$/
+export const PROJECT_CODE = /^MX\d{7}(-\d{2})?$/
 
 /** CSV con comillas, comas y saltos de línea dentro de las celdas. Devuelve una fila por objeto. */
 export function parseCsv(text: string): Record<string, string>[] {
@@ -140,27 +140,66 @@ export function planImport(users: Record<string, string>[], records: Record<stri
       entriesOfUnknownPeople++
       continue
     }
-    const clockIn = parseInstant(record.hora_entrada ?? '')
-    if (!clockIn) throw new Error(`Registro ${record.id} sin hora de entrada`)
-    entries.push({
-      email,
-      workDate: record.fecha ?? '',
-      projectCode: (record.analitica ?? '').trim(),
-      perDiem: record.dieta === 'true',
-      comment: textOrNull(record.comentario, 1000),
-      clockIn,
-      clockOut: parseInstant(record.hora_salida ?? ''),
-      status: STATUS[record.estado_validacion ?? ''] ?? 'pending',
-      rejectReason: textOrNull(record.motivo_rechazo, 1000),
-      reviewedByEmail: emailOf(record.validado_por) || null,
-      reviewedAt: parseInstant(record.validado_at ?? ''),
-      hoursEdited: record.horas_corregidas === 'true',
-      correctionSentAt: parseInstant(record.correccion_enviada_at ?? ''),
-      correctionNote: textOrNull(record.nota_correccion, 1000),
-      createdAt: parseInstant(record.created_at ?? ''),
-    })
+    entries.push(toPlannedEntry(record))
   }
   return { employees, usersWithoutEmail, entries, entriesOfUnknownPeople, unknownPeople: unknown.size }
+}
+
+/** Una fila de registros_tiempos (CSV de Supabase) como jornada a importar. */
+export function toPlannedEntry(record: Record<string, string>): PlannedEntry {
+  const clockIn = parseInstant(record.hora_entrada ?? '')
+  if (!clockIn) throw new Error(`Registro ${record.id} sin hora de entrada`)
+  return {
+    email: emailOf(record.titulo),
+    workDate: record.fecha ?? '',
+    projectCode: (record.analitica ?? '').trim(),
+    perDiem: record.dieta === 'true',
+    comment: textOrNull(record.comentario, 1000),
+    clockIn,
+    clockOut: parseInstant(record.hora_salida ?? ''),
+    status: STATUS[record.estado_validacion ?? ''] ?? 'pending',
+    rejectReason: textOrNull(record.motivo_rechazo, 1000),
+    reviewedByEmail: emailOf(record.validado_por) || null,
+    reviewedAt: parseInstant(record.validado_at ?? ''),
+    hoursEdited: record.horas_corregidas === 'true',
+    correctionSentAt: parseInstant(record.correccion_enviada_at ?? ''),
+    correctionNote: textOrNull(record.nota_correccion, 1000),
+    createdAt: parseInstant(record.created_at ?? ''),
+  }
+}
+
+/** Inserta una jornada importada (tipo «activa», zona de Ciudad de México). */
+export async function insertPlannedEntry(
+  tx: sql.Transaction,
+  entry: PlannedEntry,
+  ids: { employeeId: number; projectId: number; reviewerId: number | null },
+): Promise<void> {
+  await new sql.Request(tx)
+    .input('employeeId', sql.Int, ids.employeeId)
+    .input('date', sql.Date, entry.workDate)
+    .input('projectId', sql.Int, ids.projectId)
+    .input('perDiem', sql.Bit, entry.perDiem)
+    .input('comment', sql.NVarChar(1000), entry.comment)
+    .input('clockIn', sql.DateTime2(0), entry.clockIn)
+    .input('clockOut', sql.DateTime2(0), entry.clockOut)
+    .input('timeZone', sql.NVarChar(64), TIME_ZONE)
+    .input('status', sql.NVarChar(10), entry.status)
+    .input('rejectReason', sql.NVarChar(1000), entry.status === 'rejected' ? entry.rejectReason : null)
+    .input('reviewedBy', sql.Int, ids.reviewerId)
+    .input('reviewedAt', sql.DateTime2(0), entry.reviewedAt)
+    .input('hoursEdited', sql.Bit, entry.hoursEdited)
+    .input('correctionSentAt', sql.DateTime2(0), entry.correctionSentAt)
+    .input('correctionNote', sql.NVarChar(1000), entry.correctionNote)
+    .input('createdAt', sql.DateTime2(0), entry.createdAt ?? entry.clockIn)
+    .query(`
+      INSERT INTO time_entries
+        (employee_id, work_date, project_id, shift_type, per_diem, comment, clock_in, clock_out, time_zone,
+         status, reject_reason, reviewed_by, reviewed_at, hours_edited, correction_sent_at, correction_note,
+         created_at, updated_at)
+      VALUES
+        (@employeeId, @date, @projectId, 'activa', @perDiem, @comment, @clockIn, @clockOut, @timeZone,
+         @status, @rejectReason, @reviewedBy, @reviewedAt, @hoursEdited, @correctionSentAt, @correctionNote,
+         @createdAt, SYSUTCDATETIME())`)
 }
 
 export interface ImportReport {
@@ -276,32 +315,7 @@ export async function runImport(db: DbConfig, plan: ImportPlan, apply: boolean):
         .input('email', sql.NVarChar(254), entry.reviewedByEmail)
         .query<{ id: number }>('SELECT id FROM employees WHERE email = @email')).recordset[0]?.id ?? null) : null
 
-      await request()
-        .input('employeeId', sql.Int, employeeId)
-        .input('date', sql.Date, entry.workDate)
-        .input('projectId', sql.Int, projectId)
-        .input('perDiem', sql.Bit, entry.perDiem)
-        .input('comment', sql.NVarChar(1000), entry.comment)
-        .input('clockIn', sql.DateTime2(0), entry.clockIn)
-        .input('clockOut', sql.DateTime2(0), entry.clockOut)
-        .input('timeZone', sql.NVarChar(64), TIME_ZONE)
-        .input('status', sql.NVarChar(10), entry.status)
-        .input('rejectReason', sql.NVarChar(1000), entry.status === 'rejected' ? entry.rejectReason : null)
-        .input('reviewedBy', sql.Int, reviewer)
-        .input('reviewedAt', sql.DateTime2(0), entry.reviewedAt)
-        .input('hoursEdited', sql.Bit, entry.hoursEdited)
-        .input('correctionSentAt', sql.DateTime2(0), entry.correctionSentAt)
-        .input('correctionNote', sql.NVarChar(1000), entry.correctionNote)
-        .input('createdAt', sql.DateTime2(0), entry.createdAt ?? entry.clockIn)
-        .query(`
-          INSERT INTO time_entries
-            (employee_id, work_date, project_id, shift_type, per_diem, comment, clock_in, clock_out, time_zone,
-             status, reject_reason, reviewed_by, reviewed_at, hours_edited, correction_sent_at, correction_note,
-             created_at, updated_at)
-          VALUES
-            (@employeeId, @date, @projectId, 'activa', @perDiem, @comment, @clockIn, @clockOut, @timeZone,
-             @status, @rejectReason, @reviewedBy, @reviewedAt, @hoursEdited, @correctionSentAt, @correctionNote,
-             @createdAt, SYSUTCDATETIME())`)
+      await insertPlannedEntry(tx, entry, { employeeId, projectId, reviewerId: reviewer })
       report.entriesCreated++
     }
 

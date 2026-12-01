@@ -13,6 +13,20 @@ const AbsencesPage = lazy(() => import('./pages/absences/AbsencesPage.tsx'))
 const EmployeeFilePage = lazy(() => import('./pages/admin/EmployeeFilePage.tsx'))
 const EmployeeFormPage = lazy(() => import('./pages/admin/EmployeeFormPage.tsx'))
 const AdminPage = lazy(() => import('./pages/admin/AdminPage.tsx'))
+const HiringLayout = lazy(() => import('./pages/hiring/HiringLayout.tsx'))
+const HiringMinePage = lazy(() => import('./pages/hiring/MinePage.tsx'))
+const HiringNewPage = lazy(() => import('./pages/hiring/NewPage.tsx'))
+const HiringReviewPage = lazy(() => import('./pages/hiring/ReviewPage.tsx'))
+const HiringDetailPage = lazy(() => import('./pages/hiring/DetailPage.tsx'))
+const HiringCandidatePage = lazy(() => import('./pages/hiring/CandidatePage.tsx'))
+const HiringAddCandidatePage = lazy(() => import('./pages/hiring/AddCandidatePage.tsx'))
+const TerminationsLayout = lazy(() => import('./pages/terminations/TerminationsLayout.tsx'))
+const TerminationsMinePage = lazy(() => import('./pages/terminations/MinePage.tsx'))
+const TerminationsNewPage = lazy(() => import('./pages/terminations/NewPage.tsx'))
+const TerminationsReviewPage = lazy(() => import('./pages/terminations/ReviewPage.tsx'))
+const TerminationsDebtsPage = lazy(() => import('./pages/terminations/DebtsPage.tsx'))
+const TerminationsItPage = lazy(() => import('./pages/terminations/ItPage.tsx'))
+const TerminationsDetailPage = lazy(() => import('./pages/terminations/DetailPage.tsx'))
 const TimesheetLayout = lazy(() => import('./pages/timesheet/TimesheetLayout.tsx'))
 const TimesheetPage = lazy(() => import('./pages/timesheet/TimesheetPage.tsx'))
 const WeekPage = lazy(() => import('./pages/timesheet/WeekPage.tsx'))
@@ -53,6 +67,36 @@ function App() {
               <Route index element={<AbsencesPage />} />
               <Route path="solicitudes" element={<AbsenceReviewPage />} />
               <Route path="saldos" element={<AbsenceBalancesPage />} />
+            </Route>
+            <Route
+              path="contratacion"
+              element={
+                <Suspense fallback={null}>
+                  <HiringLayout />
+                </Suspense>
+              }
+            >
+              <Route path="mias" element={<HiringMinePage />} />
+              <Route path="nueva" element={<HiringNewPage />} />
+              <Route path="revision" element={<HiringReviewPage />} />
+              <Route path=":id" element={<HiringDetailPage />} />
+              <Route path=":id/candidatos/nuevo" element={<HiringAddCandidatePage />} />
+              <Route path=":id/candidatos/:linkId" element={<HiringCandidatePage />} />
+            </Route>
+            <Route
+              path="bajas"
+              element={
+                <Suspense fallback={null}>
+                  <TerminationsLayout />
+                </Suspense>
+              }
+            >
+              <Route path="mias" element={<TerminationsMinePage />} />
+              <Route path="nueva" element={<TerminationsNewPage />} />
+              <Route path="revision" element={<TerminationsReviewPage />} />
+              <Route path="adeudos" element={<TerminationsDebtsPage />} />
+              <Route path="it" element={<TerminationsItPage />} />
+              <Route path=":id" element={<TerminationsDetailPage />} />
             </Route>
             <Route
               path="empleados"
