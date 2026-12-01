@@ -70,7 +70,7 @@ export async function reloadTimeEntries(db: DbConfig, entries: PlannedEntry[], a
 
     // 2. Empleados por correo (también los dados de baja: sus jornadas antiguas siguen siendo suyas).
     const employeeIds = new Map<string, number>()
-    for (const row of (await request().query<{ id: number; email: string }>('SELECT id, email FROM employees')).recordset) {
+    for (const row of (await request().query<{ id: number; email: string }>('SELECT id, email FROM employees WHERE email IS NOT NULL')).recordset) {
       employeeIds.set(row.email.toLowerCase(), row.id)
     }
     for (const email of new Set(entries.map((entry) => entry.email))) {

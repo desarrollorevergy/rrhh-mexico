@@ -71,7 +71,7 @@ export default function PayrollPage() {
         (period === ALL || row.weekStart === period) &&
         (department === ALL || row.departmentName === department) &&
         (!term ||
-          `${row.employeeName} ${row.employeeNumber} ${row.email} ${row.projects.join(' ')}`.toLowerCase().includes(term)),
+          `${row.employeeName} ${row.employeeNumber} ${row.email ?? ''} ${row.projects.join(' ')}`.toLowerCase().includes(term)),
     )
   }, [rows, search, period, department])
 

@@ -10,12 +10,12 @@ export type MaritalStatus = (typeof MARITAL_STATUSES)[number]
 export type BloodType = (typeof BLOOD_TYPES)[number]
 export type ContractType = (typeof CONTRACT_TYPES)[number]
 
-/** Expediente del empleado tal como lo captura RRHH. Todo es opcional salvo número, nombre y correo. */
+/** Expediente del empleado tal como lo captura RRHH. Todo es opcional salvo número y nombre. */
 export interface EmployeeInput {
   employeeNumber: string
   fullName: string
-  /** Correo de empresa: con él se enlaza la cuenta con la ficha. */
-  email: string
+  /** Correo de empresa: con él se enlaza la cuenta con la ficha. Puede quedar vacío al contratar. */
+  email: string | null
   jobTitle: string | null
   /** Alta IMSS Revergy (AAAA-MM-DD). De ella sale la antigüedad para las vacaciones. */
   hireDate: string | null
@@ -123,7 +123,7 @@ export function parseEmployee(body: unknown): Parsed<EmployeeInput> {
       throw new Invalid('El número de empleado es obligatorio (máximo 20 caracteres)')
     }
     if (!fullName || fullName.length > 200) throw new Invalid('El nombre es obligatorio')
-    if (!EMAIL.test(email) || email.length > 254) throw new Invalid('El correo de empresa no es válido')
+    if (email && (!EMAIL.test(email) || email.length > 254)) throw new Invalid('El correo de empresa no es válido')
     if (personalEmail && (!EMAIL.test(personalEmail) || personalEmail.length > 254)) {
       throw new Invalid('El correo personal no es válido')
     }
@@ -147,7 +147,7 @@ export function parseEmployee(body: unknown): Parsed<EmployeeInput> {
       value: {
         employeeNumber,
         fullName,
-        email,
+        email: email || null,
         jobTitle: optional('jobTitle', 100, 'El puesto'),
         hireDate,
         imssEndDate,

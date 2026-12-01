@@ -1,4 +1,4 @@
-import { ArrowLeft, ExternalLink } from 'lucide-react'
+import { ArrowLeft, ExternalLink, UserCheck } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Avatar } from '../admin/EmployeesTab.tsx'
@@ -11,16 +11,19 @@ import { useHiring, type Run } from './useHiring.ts'
 
 const TEXTAREA = `${INPUT} h-auto py-2`
 
-/** Seguimiento del candidato: lo agrega RRHH, lo revisa quien pidió la vacante, RRHH lo evalúa y se decide. */
+/** Seguimiento del candidato: agregado → revisión → evaluación → selección → contratación. */
 function progressOf(candidate: Candidate): ProgressItem[] {
   const evaluated = candidate.evaluationScore !== null
   const discarded = candidate.status === 'discarded'
-  const review: ProgressItem = {
-    key: 'review',
-    label: 'Revisión del responsable',
-    state: candidate.status === 'pending' ? 'current' : 'done',
-    byName: null,
-    at: null,
+  const selected = candidate.status === 'selected' || candidate.status === 'hired'
+  const hired = candidate.status === 'hired'
+
+  const added: ProgressItem = {
+    key: 'added',
+    label: 'Agregado por RRHH',
+    state: 'done',
+    byName: candidate.addedByName,
+    at: candidate.addedAt,
     note: null,
   }
   const evaluation: ProgressItem = {
@@ -29,22 +32,56 @@ function progressOf(candidate: Candidate): ProgressItem[] {
     state: evaluated ? 'done' : candidate.status === 'shortlisted' ? 'current' : discarded ? 'skipped' : 'pending',
     byName: candidate.evaluatedByName,
     at: candidate.evaluatedAt,
-    note: evaluated ? `Calificación ${formatScore(candidate.evaluationScore!)}${candidate.evaluationComment ? `: ${candidate.evaluationComment}` : ''}` : null,
+    note: evaluated
+      ? `Calificación ${formatScore(candidate.evaluationScore!)}${candidate.evaluationComment ? `: ${candidate.evaluationComment}` : ''}`
+      : null,
   }
-  // La última decisión de quien pidió la vacante: pasa a evaluación o descarte (antes o después de evaluar).
-  const decision: ProgressItem = {
-    key: 'decision',
-    label: discarded ? 'Descartado' : 'Pasa a evaluación',
-    state: discarded ? 'rejected' : 'done',
+
+  if (candidate.status === 'pending') {
+    return [
+      added,
+      { key: 'review', label: 'Revisión del responsable', state: 'current', byName: null, at: null, note: null },
+      evaluation,
+      { key: 'hire', label: 'Contratación', state: 'pending', byName: null, at: null, note: null },
+    ]
+  }
+  if (discarded) {
+    const decision: ProgressItem = {
+      key: 'decision',
+      label: 'Descartado',
+      state: 'rejected',
+      byName: candidate.decidedByName,
+      at: candidate.decidedAt,
+      note: candidate.discardReason,
+    }
+    return evaluated ? [added, evaluation, decision] : [added, decision]
+  }
+
+  const shortlisted: ProgressItem = {
+    key: 'shortlisted',
+    label: 'Pasa a evaluación',
+    state: 'done',
     byName: candidate.decidedByName,
     at: candidate.decidedAt,
-    note: candidate.discardReason,
+    note: null,
   }
-  const added: ProgressItem = { key: 'added', label: 'Agregado por RRHH', state: 'done', byName: candidate.addedByName, at: candidate.addedAt, note: null }
-  if (candidate.status === 'pending') return [added, review, evaluation]
-  if (discarded && evaluated) return [added, evaluation, decision]
-  if (discarded) return [added, decision]
-  return [added, decision, evaluation]
+  const selectionStep: ProgressItem = {
+    key: 'selected',
+    label: selected ? 'Elegido para contratar' : 'Decisión tras evaluación',
+    state: selected ? 'done' : evaluated ? 'current' : 'pending',
+    byName: candidate.selectedByName,
+    at: candidate.selectedAt,
+    note: null,
+  }
+  const hireStep: ProgressItem = {
+    key: 'hire',
+    label: hired ? 'Contratado' : 'Contratación y ficha',
+    state: hired ? 'done' : selected ? 'current' : 'pending',
+    byName: candidate.hiredByName,
+    at: candidate.hiredAt,
+    note: candidate.hiredEmployeeNumber ? `Ficha ${candidate.hiredEmployeeNumber}` : null,
+  }
+  return [added, shortlisted, evaluation, selectionStep, hireStep]
 }
 
 /** RRHH registra el resultado. No se corrige: se confirma antes de guardar. */
@@ -103,16 +140,122 @@ function EvaluationFormCard({ item, candidate, run, busy }: { item: Hiring; cand
   )
 }
 
+/** RRHH formaliza la contratación: crea la ficha del empleado y cierra la vacante al cubrir todas las plazas. */
+function HireFormCard({ item, candidate, run, busy }: { item: Hiring; candidate: Candidate; run: Run; busy: boolean }) {
+  const [hireDate, setHireDate] = useState(item.startDate)
+  const [contractEnd, setContractEnd] = useState('')
+  const [employeeNumber, setEmployeeNumber] = useState('')
+  const [email, setEmail] = useState('')
+  const closesVacancy = item.candidateSummary.hired + 1 >= item.positions
+  const validDates = hireDate !== '' && (item.contractType === 'indefinido' || !contractEnd || contractEnd >= hireDate)
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const closeNote = closesVacancy ? ' Con esta contratación quedarán cubiertas todas las plazas y se cerrará la vacante.' : ''
+    if (!window.confirm(`¿Contratar a ${candidate.fullName} y crear su ficha de empleado?${closeNote}`)) return
+    void run(() =>
+      hiringApi.hireCandidate(item.id, candidate.linkId, {
+        hireDate,
+        contractEnd: item.contractType === 'proyecto' && contractEnd ? contractEnd : undefined,
+        employeeNumber: employeeNumber.trim() || undefined,
+        email: email.trim() || undefined,
+      }),
+    )
+  }
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-3">
+      <p className="text-xs text-muted">
+        Se creará su ficha con el puesto, departamento, analítica y tipo de contrato de la vacante. Número y correo de empresa se pueden completar después.
+      </p>
+      <div>
+        <label className={LABEL} htmlFor="hire-date">Fecha de ingreso (Alta IMSS)</label>
+        <input
+          id="hire-date"
+          type="date"
+          required
+          className={INPUT}
+          value={hireDate}
+          onChange={(event) => setHireDate(event.target.value)}
+        />
+      </div>
+      {item.contractType === 'proyecto' && (
+        <div>
+          <label className={LABEL} htmlFor="hire-contract-end">Fin del contrato (opcional)</label>
+          <input
+            id="hire-contract-end"
+            type="date"
+            min={hireDate}
+            className={INPUT}
+            value={contractEnd}
+            onChange={(event) => setContractEnd(event.target.value)}
+          />
+        </div>
+      )}
+      <div>
+        <label className={LABEL} htmlFor="hire-employee-number">Núm. de empleado (opcional)</label>
+        <input
+          id="hire-employee-number"
+          maxLength={20}
+          placeholder="AUTO-… si se deja vacío"
+          className={INPUT}
+          value={employeeNumber}
+          onChange={(event) => setEmployeeNumber(event.target.value)}
+        />
+      </div>
+      <div>
+        <label className={LABEL} htmlFor="hire-email">Correo de empresa (opcional)</label>
+        <input
+          id="hire-email"
+          type="email"
+          maxLength={254}
+          placeholder="Pendiente si IT aún no crea la cuenta"
+          className={INPUT}
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+      </div>
+      <button type="submit" className={BUTTON_PRIMARY} disabled={busy || !validDates}>
+        {busy ? 'Contratando…' : 'Contratar y crear ficha'}
+      </button>
+    </form>
+  )
+}
+
 function Actions({ item, candidate, run, busy }: { item: Hiring; candidate: Candidate; run: Run; busy: boolean }) {
   const navigate = useNavigate()
   const [discarding, setDiscarding] = useState(false)
   const [reason, setReason] = useState('')
   const evaluated = candidate.evaluationScore !== null
+  const hired = candidate.status === 'hired'
   const canRemove = item.canAddCandidates && candidate.status === 'pending'
   const canRecord = item.canEvaluate && candidate.status === 'shortlisted' && !evaluated
+  const canHire = item.canHire && candidate.status === 'selected'
   const choose = item.canChooseCandidates
-  const canDiscard = choose && candidate.status !== 'discarded'
+  const slotsTaken = item.candidateSummary.selected + item.candidateSummary.hired >= item.positions
+  const canSelect = choose && candidate.status === 'shortlisted' && evaluated
+  const canDiscard = choose && candidate.status !== 'discarded' && !hired
   const canUndo = choose && candidate.status !== 'pending' && !evaluated
+
+  if (hired) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-muted">
+          Contratado{candidate.hiredAt ? ` el ${formatMoment(candidate.hiredAt)}` : ''}. Su ficha ya está creada en Empleados.
+        </p>
+        {candidate.hiredEmployeeId !== null && (
+          <Link to={`/empleados/${candidate.hiredEmployeeId}`} className={`${BUTTON_SECONDARY} flex items-center justify-center gap-1.5`}>
+            <UserCheck size={16} aria-hidden="true" />
+            Ver ficha{candidate.hiredEmployeeNumber ? ` (${candidate.hiredEmployeeNumber})` : ''}
+          </Link>
+        )}
+      </div>
+    )
+  }
+
+  if (item.stage === 'filled') {
+    return <p className="text-sm text-muted">La vacante ya está cubierta; no admite más cambios.</p>
+  }
 
   if (discarding) {
     const submit = (event: FormEvent) => {
@@ -143,7 +286,12 @@ function Actions({ item, candidate, run, busy }: { item: Hiring; candidate: Cand
     if (ok) void navigate(`/contratacion/${item.id}`, { replace: true })
   }
 
-  if (!canRecord && !canDiscard && !canUndo && !canRemove) {
+  const select = () => {
+    if (!window.confirm(`¿Elegir a ${candidate.fullName} para contratar en esta vacante? RRHH formalizará su alta.`)) return
+    void run(() => hiringApi.selectCandidate(item.id, candidate.linkId))
+  }
+
+  if (!canRecord && !canHire && !canSelect && !canDiscard && !canUndo && !canRemove) {
     const waiting =
       candidate.status === 'pending'
         ? 'Lo revisa quien pidió la vacante.'
@@ -151,13 +299,16 @@ function Actions({ item, candidate, run, busy }: { item: Hiring; candidate: Cand
           ? 'RRHH registrará su evaluación técnica.'
           : candidate.status === 'shortlisted'
             ? 'Quien pidió la vacante decide con el resultado de la evaluación.'
-            : 'Descartado.'
+            : candidate.status === 'selected'
+              ? 'Elegido para contratar: RRHH creará su ficha de empleado.'
+              : 'Descartado.'
     return <p className="text-sm text-muted">{waiting}</p>
   }
 
   return (
     <div className="flex flex-col gap-2">
       {canRecord && <EvaluationFormCard item={item} candidate={candidate} run={run} busy={busy} />}
+      {canHire && <HireFormCard item={item} candidate={candidate} run={run} busy={busy} />}
       {choose && candidate.status === 'pending' && (
         <button type="button" className={BUTTON_PRIMARY} disabled={busy} onClick={() => void run(() => hiringApi.shortlist(item.id, candidate.linkId))}>
           {busy ? 'Guardando…' : 'Pasa a evaluación'}
@@ -166,8 +317,16 @@ function Actions({ item, candidate, run, busy }: { item: Hiring; candidate: Cand
       {choose && candidate.status === 'shortlisted' && !evaluated && (
         <p className="text-sm text-muted">Está en evaluación: RRHH registrará el resultado.</p>
       )}
-      {choose && candidate.status === 'shortlisted' && evaluated && (
-        <p className="text-sm text-muted">Con el resultado de la evaluación decides si sigue en el proceso o lo descartas.</p>
+      {canSelect && !slotsTaken && (
+        <button type="button" className={BUTTON_PRIMARY} disabled={busy} onClick={select}>
+          {busy ? 'Guardando…' : 'Elegir para contratar'}
+        </button>
+      )}
+      {canSelect && slotsTaken && (
+        <p className="text-xs text-muted">Ya hay candidatos elegidos o contratados para todas las plazas de esta vacante.</p>
+      )}
+      {choose && candidate.status === 'selected' && !canHire && (
+        <p className="text-sm text-muted">Elegido para contratar: RRHH formalizará el alta y creará su ficha.</p>
       )}
       {canDiscard && (
         <button type="button" className={BUTTON_SECONDARY} disabled={busy} onClick={() => setDiscarding(true)}>
@@ -250,6 +409,22 @@ export default function CandidatePage() {
               <Section title="Perfil">
                 <Row label="Escolaridad" value={candidate.education} />
               </Section>
+              {candidate.status === 'hired' && (
+                <Section title="Contratación">
+                  <Row
+                    label="Ficha de empleado"
+                    value={
+                      candidate.hiredEmployeeId !== null ? (
+                        <Link to={`/empleados/${candidate.hiredEmployeeId}`} className="font-semibold text-accent hover:underline">
+                          {candidate.hiredEmployeeNumber ?? `#${candidate.hiredEmployeeId}`}
+                        </Link>
+                      ) : null
+                    }
+                  />
+                  <Row label="Contratado por" value={candidate.hiredByName} />
+                  <Row label="Fecha" value={candidate.hiredAt ? formatMoment(candidate.hiredAt) : null} />
+                </Section>
+              )}
               <div className="flex flex-col gap-7 min-[700px]:col-span-2">
                 {candidate.evaluationComment && <TextSection title="Observaciones de la evaluación" text={candidate.evaluationComment} />}
                 <TextSection title="Experiencia" text={candidate.experience ?? '—'} />

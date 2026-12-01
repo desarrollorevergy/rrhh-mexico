@@ -105,6 +105,13 @@ describe('parseEmployee', () => {
     })
   })
 
+  it('admite correo de empresa vacío mientras IT crea la cuenta', () => {
+    expect(parseEmployee({ employeeNumber: '1043', fullName: 'Luis Soto', email: '  ' })).toMatchObject({
+      ok: true,
+      value: { employeeNumber: '1043', fullName: 'Luis Soto', email: null },
+    })
+  })
+
   it.each([
     ['sin número', { ...valid, employeeNumber: '' }],
     ['sin nombre', { ...valid, fullName: '  ' }],

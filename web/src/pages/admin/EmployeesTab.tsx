@@ -91,7 +91,7 @@ export function EmployeesTab({ canCreate, teamOnly }: { canCreate: boolean; team
       if (!term) return true
       return [
         employee.fullName,
-        employee.email,
+        employee.email ?? '',
         employee.employeeNumber,
         employee.jobTitle ?? '',
         employee.departmentName ?? '',
@@ -233,7 +233,7 @@ export function EmployeesTab({ canCreate, teamOnly }: { canCreate: boolean; team
                       >
                         {employee.fullName}
                       </Link>
-                      <div className="truncate text-xs text-muted">{employee.email}</div>
+                      <div className="truncate text-xs text-muted">{employee.email ?? 'Sin correo de empresa'}</div>
                     </div>
                   </div>
                 </td>

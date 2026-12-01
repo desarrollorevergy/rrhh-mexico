@@ -78,12 +78,14 @@ export function hiringRouter(db: DbConfig, service: HiringService): Router {
       service.discard(actor, idOf(req), linkIdOf(req), requiredText(bodyOf(req).reason, 'El motivo del descarte es obligatorio', 1000)),
     ),
   )
-  // Evaluación técnica (etapa 3).
+  // Evaluación técnica (etapa 3) y contratación (etapa 4).
   router.post('/:id/form-url', handle((actor, req) => service.setFormUrl(actor, idOf(req), parseFormUrl(req.body))))
   router.post(
     '/:id/candidates/:linkId/evaluate',
     handle((actor, req) => service.evaluate(actor, idOf(req), linkIdOf(req), parseEvaluation(req.body))),
   )
+  router.post('/:id/candidates/:linkId/select', handle((actor, req) => service.selectCandidate(actor, idOf(req), linkIdOf(req))))
+  router.post('/:id/candidates/:linkId/hire', handle((actor, req) => service.hireCandidate(actor, idOf(req), linkIdOf(req), req.body)))
   router.post('/:id/candidates/:linkId/undo', handle((actor, req) => service.undoChoice(actor, idOf(req), linkIdOf(req))))
   // Al final, para que no tape las rutas de arriba.
   router.get('/:id', handle((actor, req) => service.get(actor, idOf(req))))

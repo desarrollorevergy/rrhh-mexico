@@ -26,12 +26,16 @@ function Actions({ item, run, busy }: { item: Hiring; run: Run; busy: boolean })
   const isHrStep = item.stage === 'pending_hr'
 
   if (!item.canDecide && !item.canCancel) {
+    if (item.stage === 'filled') {
+      return <p className="text-sm text-muted">Todas las plazas de esta vacante están cubiertas.</p>
+    }
     const current = item.progress.find((step) => step.state === 'current')
     return (
       <p className="text-sm text-muted">
         No tienes acciones pendientes en esta solicitud.
         {current && ` Ahora le toca a ${current.label}.`}
-        {item.stage === 'authorized' && item.canAddCandidates && ' Agrega candidatos desde la sección «Candidatos».'}
+        {item.stage === 'authorized' && item.canHire && item.candidateSummary.selected > 0 && ' Hay candidatos elegidos pendientes de contratar en «Candidatos».'}
+        {item.stage === 'authorized' && item.canAddCandidates && item.candidateSummary.selected === 0 && ' Agrega o evalúa candidatos desde la sección «Candidatos».'}
         {item.stage === 'authorized' && item.canChooseCandidates && ' Revisa los candidatos en la sección «Candidatos».'}
       </p>
     )
@@ -169,7 +173,7 @@ function EvaluationForm({ item, run, busy }: { item: Hiring; run: Run; busy: boo
   )
 }
 
-/** Candidatos de una vacante autorizada. Dirección solo ve el resumen. */
+/** Candidatos de una vacante autorizada o cubierta. Dirección solo ve el resumen. */
 function Candidates({ item, run, busy }: { item: Hiring; run: Run; busy: boolean }) {
   const summary = item.candidateSummary
   return (
@@ -177,7 +181,7 @@ function Candidates({ item, run, busy }: { item: Hiring; run: Run; busy: boolean
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xs font-bold tracking-wider text-secondary uppercase">Candidatos</h2>
-          <p className="mt-0.5 text-sm text-muted">{summaryLabel(summary)}</p>
+          <p className="mt-0.5 text-sm text-muted">{summaryLabel(summary, item.positions)}</p>
         </div>
         {item.canAddCandidates && (
           <Link
@@ -189,7 +193,9 @@ function Candidates({ item, run, busy }: { item: Hiring; run: Run; busy: boolean
         )}
       </div>
 
-      {item.candidates !== null && <EvaluationForm key={item.evaluationFormUrl ?? ''} item={item} run={run} busy={busy} />}
+      {item.candidates !== null && (item.stage === 'authorized' || item.evaluationFormUrl !== null) && (
+        <EvaluationForm key={item.evaluationFormUrl ?? ''} item={item} run={run} busy={busy} />
+      )}
 
       {item.candidates === null && (
         <p className="text-sm text-muted">Los datos de los candidatos solo los ven RRHH y quien pidió la vacante.</p>
@@ -205,6 +211,7 @@ function Candidates({ item, run, busy }: { item: Hiring; run: Run; busy: boolean
           to={`/contratacion/${item.id}/candidatos/${candidate.linkId}`}
           title={candidate.fullName}
           subtitle={[
+            candidate.hiredEmployeeNumber ? `ficha ${candidate.hiredEmployeeNumber}` : null,
             candidate.evaluationScore !== null ? `calificación ${formatScore(candidate.evaluationScore)}` : null,
             candidate.education,
             SOURCE_LABELS[candidate.source],
@@ -233,6 +240,8 @@ export default function DetailPage() {
 
   const rejected = item?.progress.find((step) => step.state === 'rejected')
   const cancelled = item?.stage === 'cancelled'
+  const filled = item?.stage === 'filled'
+  const showCandidates = item?.stage === 'authorized' || item?.stage === 'filled'
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4 px-3 py-4 text-text min-[700px]:px-6">
@@ -279,15 +288,21 @@ export default function DetailPage() {
             </p>
           )}
           {cancelled && <p className="rounded-xl bg-gray-200 px-4 py-3 text-sm font-medium text-gray-700">Cancelada por quien la pidió.</p>}
+          {filled && (
+            <p className="rounded-xl bg-blue-100 px-4 py-3 text-sm font-medium text-blue-800">
+              Vacante cubierta{item.filledAt ? ` el ${formatMoment(item.filledAt)}` : ''} ({positionsLabel(item.positions)}).
+            </p>
+          )}
 
           <div className="grid grid-cols-1 gap-4 min-[1000px]:grid-cols-3">
             <div className="flex flex-col gap-4 min-[1000px]:col-span-2">
-              {item.stage === 'authorized' && <Candidates item={item} run={run} busy={busy} />}
+              {showCandidates && <Candidates item={item} run={run} busy={busy} />}
 
               <div className={`${CARD} grid grid-cols-1 content-start gap-x-10 gap-y-7 p-6 min-[700px]:grid-cols-2`}>
                 <Section title="Vacante">
                   <Row label="Puesto" value={item.jobTitle} />
                   <Row label="Plazas" value={item.positions} />
+                  {showCandidates && <Row label="Plazas cubiertas" value={`${item.candidateSummary.hired} de ${item.positions}`} />}
                   <Row label="Departamento" value={item.departmentName} />
                   <Row label="Analítica" value={projectLabel(item)} />
                 </Section>

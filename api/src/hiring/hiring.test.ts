@@ -18,6 +18,7 @@ import {
   parseCandidate,
   parseEvaluation,
   parseFormUrl,
+  parseHireCandidate,
   parseHiring,
   seesAll,
   stageOf,
@@ -63,6 +64,7 @@ describe('reglas de contratación', () => {
     expect(stageOf('pending', 0)).toBe('pending_hr')
     expect(stageOf('pending', 1)).toBe('pending_direction')
     expect(stageOf('approved', 1)).toBe('authorized')
+    expect(stageOf('approved', 1, true)).toBe('filled')
     expect(stageOf('rejected', 0)).toBe('rejected')
   })
 
@@ -116,6 +118,31 @@ describe('reglas de contratación', () => {
     expect(() => parseFormUrl({ url: 'http://forms.office.com/r/abc' })).toThrow('https')
     expect(() => parseFormUrl({ url: 'no es enlace' })).toThrow('no es válido')
   })
+
+  it('contratación: fecha obligatoria; número y correo de empresa opcionales; fin solo por proyecto', () => {
+    expect(parseHireCandidate({ hireDate: '2026-12-01' }, 'indefinido')).toEqual({
+      hireDate: '2026-12-01',
+      contractEnd: null,
+      employeeNumber: null,
+      email: null,
+    })
+    expect(
+      parseHireCandidate(
+        { hireDate: '2026-12-01', contractEnd: '2027-06-01', employeeNumber: ' 2050 ', email: ' Nuevo@Revergy.test ' },
+        'proyecto',
+      ),
+    ).toEqual({
+      hireDate: '2026-12-01',
+      contractEnd: '2027-06-01',
+      employeeNumber: '2050',
+      email: 'nuevo@revergy.test',
+    })
+    // En indefinido no guarda fin de contrato aunque viaje.
+    expect(parseHireCandidate({ hireDate: '2026-12-01', contractEnd: '2027-06-01' }, 'indefinido').contractEnd).toBeNull()
+    expect(() => parseHireCandidate({ hireDate: '2026-02-30' }, 'indefinido')).toThrow('fecha de ingreso')
+    expect(() => parseHireCandidate({ hireDate: '2026-12-01', contractEnd: '2026-11-30' }, 'proyecto')).toThrow('anterior al ingreso')
+    expect(() => parseHireCandidate({ hireDate: '2026-12-01', email: 'mal' }, 'indefinido')).toThrow('correo de empresa')
+  })
 })
 
 // Contra la base de datos LOCAL; se omite donde no hay (ver testSetup.ts).
@@ -160,11 +187,17 @@ describe.skipIf(!db)('Solicitudes de contratación', () => {
     const pool = await getPool(dbConfig)
     const mine = `SELECT id FROM employees WHERE email LIKE '%-${tag}@example.test'`
     await pool.request().query(`
+      DECLARE @hired TABLE (id INT);
+      INSERT INTO @hired (id)
+      SELECT hired_employee_id FROM hiring_candidates
+      WHERE hiring_request_id IN (SELECT id FROM hiring_requests WHERE requested_by IN (${mine}))
+        AND hired_employee_id IS NOT NULL;
       DELETE FROM hiring_candidates WHERE hiring_request_id IN (SELECT id FROM hiring_requests WHERE requested_by IN (${mine}));
       DELETE FROM hiring_requests WHERE requested_by IN (${mine});
       DELETE FROM talent_candidates WHERE created_by IN (${mine});
       DELETE FROM approval_actions WHERE request_id IN (SELECT id FROM approval_requests WHERE requester_id IN (${mine}));
       DELETE FROM approval_requests WHERE requester_id IN (${mine});
+      DELETE FROM employees WHERE id IN (SELECT id FROM @hired);
       DELETE FROM employees WHERE email LIKE '%-${tag}@example.test';`)
     await closePool()
   })
@@ -178,7 +211,7 @@ describe.skipIf(!db)('Solicitudes de contratación', () => {
   it('flujo completo: responsable pide, RRHH da el visto bueno y Dirección autoriza', async () => {
     const created = await service.create(actors.boss!, input, MX)
     expect(created).toMatchObject({ stage: 'pending_hr', folio: folioOf(created.id), canCancel: true, canDecide: false })
-    expect(created.progress.map((step) => step.state)).toEqual(['done', 'current', 'pending', 'pending'])
+    expect(created.progress.map((step) => step.state)).toEqual(['done', 'current', 'pending', 'pending', 'pending'])
 
     // Dirección aún no puede decidir: le toca a RRHH.
     await expect(service.approve(actors.dir!, created.id, null)).rejects.toThrow('No te corresponde')
@@ -195,14 +228,14 @@ describe.skipIf(!db)('Solicitudes de contratación', () => {
 
     const authorized = await service.approve(actors.dir!, created.id, null)
     expect(authorized.stage).toBe('authorized')
-    expect(authorized.progress.map((step) => step.state)).toEqual(['done', 'done', 'done', 'done'])
+    expect(authorized.progress.map((step) => step.state)).toEqual(['done', 'done', 'done', 'done', 'pending'])
   })
 
   it('el rechazo exige motivo y es definitivo', async () => {
     const created = await service.create(actors.boss!, input, MX)
     const rejected = await service.reject(actors.hr!, created.id, 'Sin presupuesto')
     expect(rejected.stage).toBe('rejected')
-    expect(rejected.progress.map((step) => step.state)).toEqual(['done', 'rejected', 'skipped', 'skipped'])
+    expect(rejected.progress.map((step) => step.state)).toEqual(['done', 'rejected', 'skipped', 'skipped', 'skipped'])
     await expect(service.approve(actors.dir!, created.id, null)).rejects.toThrow('ya no está pendiente')
   })
 
@@ -244,7 +277,15 @@ describe.skipIf(!db)('Solicitudes de contratación', () => {
       const withOne = await service.addCandidate(actors.hr!, id, newCandidate('ana'))
       expect(withOne.canAddCandidates).toBe(true)
       const withTwo = await service.addCandidate(actors.hr!, id, newCandidate('luis'))
-      expect(withTwo.candidateSummary).toEqual({ total: 2, pending: 2, shortlisted: 0, discarded: 0, evaluated: 0 })
+      expect(withTwo.candidateSummary).toEqual({
+        total: 2,
+        pending: 2,
+        shortlisted: 0,
+        selected: 0,
+        hired: 0,
+        discarded: 0,
+        evaluated: 0,
+      })
       const [ana, luis] = withTwo.candidates!
 
       // El responsable los ve en cuanto RRHH los vincula; Dirección solo ve la vacante y el resumen.
@@ -261,7 +302,15 @@ describe.skipIf(!db)('Solicitudes de contratación', () => {
 
       await service.shortlist(actors.boss!, id, ana!.linkId)
       const discarded = await service.discard(actors.boss!, id, luis!.linkId, 'Sin experiencia en subestaciones')
-      expect(discarded.candidateSummary).toEqual({ total: 2, pending: 0, shortlisted: 1, discarded: 1, evaluated: 0 })
+      expect(discarded.candidateSummary).toEqual({
+        total: 2,
+        pending: 0,
+        shortlisted: 1,
+        selected: 0,
+        hired: 0,
+        discarded: 1,
+        evaluated: 0,
+      })
       expect(discarded.candidates![1]).toMatchObject({ status: 'discarded', discardReason: 'Sin experiencia en subestaciones' })
 
       // Ya revisado: RRHH no lo puede quitar; el responsable deshace y entonces sí.
@@ -324,6 +373,130 @@ describe.skipIf(!db)('Solicitudes de contratación', () => {
       const discarded = await service.discard(actors.boss!, id, linkId, 'Calificación baja')
       expect(discarded.candidates![0]).toMatchObject({ status: 'discarded', evaluationScore: 72.5 })
       await expect(service.undoChoice(actors.boss!, id, linkId)).rejects.toThrow('Ya tiene evaluación')
+    })
+
+    it('contratación: el responsable elige evaluados, RRHH crea la ficha y al cubrir las plazas se cierra la vacante', async () => {
+      // Vacante de 2 plazas por proyecto.
+      const id = await authorize(actors.boss!)
+      await service.addCandidate(
+        actors.hr!,
+        id,
+        parseAddCandidate({
+          candidate: { fullName: `sofia ${tag}`, email: `sofia-personal-${tag}@example.test`, phone: '+52 55 1111 2222', source: 'correo' },
+        }),
+      )
+      await service.addCandidate(actors.hr!, id, newCandidate('diego'))
+      const afterAdd = await service.addCandidate(actors.hr!, id, newCandidate('elena'))
+      const [sofia, diego, elena] = afterAdd.candidates!
+
+      // No se puede elegir sin pasar a evaluación ni sin calificación registrada.
+      await expect(service.selectCandidate(actors.boss!, id, sofia!.linkId)).rejects.toThrow('ya evaluado')
+      await service.shortlist(actors.boss!, id, sofia!.linkId)
+      await service.shortlist(actors.boss!, id, diego!.linkId)
+      await service.shortlist(actors.boss!, id, elena!.linkId)
+      await expect(service.selectCandidate(actors.boss!, id, sofia!.linkId)).rejects.toThrow('ya evaluado')
+
+      await service.evaluate(actors.hr!, id, sofia!.linkId, { score: 92, comment: 'Excelente' })
+      await service.evaluate(actors.hr!, id, diego!.linkId, { score: 84, comment: null })
+      await service.evaluate(actors.hr!, id, elena!.linkId, { score: 78, comment: null })
+
+      // Solo elige quien pidió la vacante, y RRHH no contrata antes de que la elijan.
+      await expect(service.selectCandidate(actors.hr!, id, sofia!.linkId)).rejects.toThrow('Solo quien pidió')
+      await expect(service.hireCandidate(actors.hr!, id, sofia!.linkId, { hireDate: '2026-12-01' })).rejects.toThrow('Primero debe elegirlo')
+
+      const afterFirstSelect = await service.selectCandidate(actors.boss!, id, sofia!.linkId)
+      expect(afterFirstSelect.candidates![0]).toMatchObject({ status: 'selected', selectedByName: `Contratación jefe ${tag}` })
+
+      // No se pueden elegir más candidatos que las plazas disponibles (2).
+      await service.selectCandidate(actors.boss!, id, diego!.linkId)
+      await expect(service.selectCandidate(actors.boss!, id, elena!.linkId)).rejects.toThrow('todas las plazas')
+
+      // Si un elegido rechaza la oferta, se puede descartar con motivo y elegir al siguiente.
+      await service.discard(actors.boss!, id, diego!.linkId, 'Rechazó la oferta económica')
+      await service.selectCandidate(actors.boss!, id, elena!.linkId)
+
+      // Solo RRHH formaliza la contratación.
+      await expect(service.hireCandidate(actors.boss!, id, sofia!.linkId, { hireDate: '2026-12-01' })).rejects.toThrow('Solo RRHH')
+
+      // 1ª contratación: sin número ni correo de empresa → número AUTO-<id> y correo NULL; la vacante sigue abierta (1 de 2).
+      const afterFirstHire = await service.hireCandidate(actors.hr!, id, sofia!.linkId, {
+        hireDate: '2026-12-02',
+        contractEnd: '2027-06-02',
+      })
+      expect(afterFirstHire.stage).toBe('authorized')
+      expect(afterFirstHire.candidateSummary).toMatchObject({ selected: 1, hired: 1 })
+      const hiredSofia = afterFirstHire.candidates!.find((c) => c.linkId === sofia!.linkId)!
+      expect(hiredSofia).toMatchObject({ status: 'hired', hiredByName: `Contratación rrhh ${tag}` })
+      expect(hiredSofia.hiredEmployeeNumber).toMatch(/^AUTO-\d+$/)
+
+      // Comprueba los datos trasladados a la ficha del empleado recién creado.
+      const pool = await getPool(dbConfig)
+      const fileResult = await pool
+        .request()
+        .input('id', sql.Int, hiredSofia.hiredEmployeeId)
+        .query<{
+          fullName: string
+          email: string | null
+          personalEmail: string | null
+          personalPhone: string | null
+          jobTitle: string
+          departmentId: number
+          projectId: number
+          supervisorId: number
+          hireDate: string
+          contractType: string
+          contractStart: string
+          contractEnd: string
+        }>(`
+          SELECT full_name AS fullName, email, personal_email AS personalEmail, personal_phone AS personalPhone,
+                 job_title AS jobTitle, department_id AS departmentId, project_id AS projectId, supervisor_id AS supervisorId,
+                 CONVERT(char(10), hire_date, 23) AS hireDate, contract_type AS contractType,
+                 CONVERT(char(10), contract_start, 23) AS contractStart, CONVERT(char(10), contract_end, 23) AS contractEnd
+          FROM employees WHERE id = @id`)
+      expect(fileResult.recordset[0]).toEqual({
+        fullName: `sofia ${tag}`,
+        email: null,
+        personalEmail: `sofia-personal-${tag}@example.test`,
+        personalPhone: '+52 55 1111 2222',
+        jobTitle: input.jobTitle,
+        departmentId: input.departmentId,
+        projectId: input.projectId,
+        supervisorId: actors.boss!.employeeId,
+        hireDate: '2026-12-02',
+        contractType: 'proyecto',
+        contractStart: '2026-12-02',
+        contractEnd: '2027-06-02',
+      })
+
+      // Un candidato ya contratado y activo no se puede volver a elegir en otra vacante ni descartar.
+      await expect(service.discard(actors.boss!, id, sofia!.linkId, 'Tarde')).rejects.toThrow('ya fue contratado')
+      const otherVacancy = await authorize(actors.boss!)
+      const relinked = await service.addCandidate(actors.hr!, otherVacancy, { candidateId: hiredSofia.candidateId })
+      const otherLinkId = relinked.candidates![0]!.linkId
+      await service.shortlist(actors.boss!, otherVacancy, otherLinkId)
+      await service.evaluate(actors.hr!, otherVacancy, otherLinkId, { score: 95, comment: null })
+      await expect(service.selectCandidate(actors.boss!, otherVacancy, otherLinkId)).rejects.toThrow('ficha de empleado activa')
+
+      // 2ª contratación: con número y correo corporativo → cubre las 2 plazas y cierra sola la vacante.
+      const customNumber = `EMP-${tag}`.slice(0, 20)
+      const corporateEmail = `elena-corp-${tag}@example.test`
+      const filled = await service.hireCandidate(actors.hr!, id, elena!.linkId, {
+        hireDate: '2026-12-05',
+        employeeNumber: customNumber,
+        email: corporateEmail,
+      })
+      expect(filled.stage).toBe('filled')
+      expect(filled.filledAt).not.toBeNull()
+      expect(filled.progress.map((step) => step.state)).toEqual(['done', 'done', 'done', 'done', 'done'])
+      expect(filled).toMatchObject({ canAddCandidates: false, canChooseCandidates: false, canEvaluate: false, canHire: false })
+      expect(filled.candidates!.find((c) => c.linkId === elena!.linkId)).toMatchObject({
+        status: 'hired',
+        hiredEmployeeNumber: customNumber,
+      })
+
+      // Cerrada la vacante, ya no admite más candidatos ni cambios.
+      await expect(service.addCandidate(actors.hr!, id, newCandidate('extra'))).rejects.toThrow('ya está cubierta')
+      await expect(service.setFormUrl(actors.hr!, id, 'https://forms.office.com/r/otra')).rejects.toThrow('ya está cubierta')
     })
   })
 

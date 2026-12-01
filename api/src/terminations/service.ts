@@ -102,7 +102,7 @@ export interface DebtTaskView {
 export interface ItTaskView {
   id: number
   employeeName: string
-  email: string
+  email: string | null
   jobTitle: string | null
   departmentName: string | null
   effectiveDate: DateKey
@@ -123,7 +123,7 @@ interface Row {
   employeeId: number
   employeeNumber: string
   employeeName: string
-  email: string
+  email: string | null
   jobTitle: string | null
   departmentName: string | null
   projectCode: string | null
