@@ -12,7 +12,7 @@ interface PayrollEmployee {
   employeeId: number
   employeeNumber: string
   employeeName: string
-  email: string
+  email: string | null
   departmentName: string | null
 }
 

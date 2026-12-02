@@ -1,15 +1,26 @@
 import sql from 'mssql'
 import type { DbConfig } from '../config/env.js'
+import { AUTO_NUMBER_PREFIX } from '../db/employees.js'
 import { getPool } from '../db/pool.js'
-import { HiringError, type CandidateInput, type CandidateSource, type CandidateStatus, type EvaluationInput } from './rules.js'
+import {
+  HiringError,
+  type CandidateInput,
+  type CandidateSource,
+  type CandidateStatus,
+  type ContractType,
+  type EvaluationInput,
+  type HireCandidateInput,
+} from './rules.js'
 
-// Banco de Talentos y candidatos de cada vacante (etapa 2). Solo acceso a datos: los permisos los
-// comprueba service.ts antes de llamar aquí.
+// Banco de Talentos y candidatos de cada vacante (etapas 2 a 4). Solo acceso a datos: los permisos
+// los comprueba service.ts antes de llamar aquí.
 
 export interface CandidateSummary {
   total: number
   pending: number
   shortlisted: number
+  selected: number
+  hired: number
   discarded: number
   /** Con evaluación técnica registrada. */
   evaluated: number
@@ -36,6 +47,12 @@ export interface CandidateView {
   evaluationComment: string | null
   evaluatedByName: string | null
   evaluatedAt: Date | null
+  selectedByName: string | null
+  selectedAt: Date | null
+  hiredEmployeeId: number | null
+  hiredEmployeeNumber: string | null
+  hiredByName: string | null
+  hiredAt: Date | null
 }
 
 /** Resultado de buscar en el banco. */
@@ -50,6 +67,7 @@ export interface TalentMatch {
 export interface CandidateLink {
   id: number
   hiringRequestId: number
+  candidateId: number
   status: CandidateStatus
   evaluatedAt: Date | null
 }
@@ -59,17 +77,55 @@ const LINK_SELECT = `
          t.experience, t.source, t.notes, hc.status, ab.full_name AS addedByName, hc.added_at AS addedAt,
          db.full_name AS decidedByName, hc.decided_at AS decidedAt, hc.discard_reason AS discardReason,
          CAST(hc.evaluation_score AS FLOAT) AS evaluationScore, hc.evaluation_comment AS evaluationComment,
-         eb.full_name AS evaluatedByName, hc.evaluated_at AS evaluatedAt
+         eb.full_name AS evaluatedByName, hc.evaluated_at AS evaluatedAt,
+         sb.full_name AS selectedByName, hc.selected_at AS selectedAt,
+         hc.hired_employee_id AS hiredEmployeeId, he.employee_number AS hiredEmployeeNumber,
+         hb.full_name AS hiredByName, hc.hired_at AS hiredAt
   FROM hiring_candidates AS hc
   JOIN talent_candidates AS t ON t.id = hc.candidate_id
   JOIN employees AS ab ON ab.id = hc.added_by
   LEFT JOIN employees AS db ON db.id = hc.decided_by
-  LEFT JOIN employees AS eb ON eb.id = hc.evaluated_by`
+  LEFT JOIN employees AS eb ON eb.id = hc.evaluated_by
+  LEFT JOIN employees AS sb ON sb.id = hc.selected_by
+  LEFT JOIN employees AS he ON he.id = hc.hired_employee_id
+  LEFT JOIN employees AS hb ON hb.id = hc.hired_by`
 
 const isUniqueViolation = (error: unknown): boolean =>
   error instanceof sql.RequestError && (error.number === 2601 || error.number === 2627)
 
+interface VacancyLockRow {
+  jobTitle: string
+  departmentId: number
+  projectId: number
+  positions: number
+  contractType: ContractType
+  requestedBy: number
+  requesterActive: boolean
+  filledAt: Date | null
+  approvalStatus: string
+}
+
+interface LinkWithTalentRow {
+  id: number
+  hiringRequestId: number
+  candidateId: number
+  status: CandidateStatus
+  evaluatedAt: Date | null
+  fullName: string
+  personalEmail: string | null
+  personalPhone: string | null
+}
+
 export function createCandidateRepository(db: DbConfig) {
+  async function hasActiveEmployee(tx: sql.Transaction, candidateId: number): Promise<boolean> {
+    const result = await new sql.Request(tx).input('candidateId', sql.Int, candidateId).query<{ n: number }>(`
+      SELECT COUNT(*) AS n
+      FROM hiring_candidates AS hc
+      JOIN employees AS e ON e.id = hc.hired_employee_id
+      WHERE hc.candidate_id = @candidateId AND e.is_active = 1`)
+    return (result.recordset[0]?.n ?? 0) > 0
+  }
+
   return {
     /** Cuántos candidatos tiene cada vacante y en qué estado. */
     async summaries(hiringIds: number[]): Promise<Map<number, CandidateSummary>> {
@@ -81,6 +137,8 @@ export function createCandidateRepository(db: DbConfig) {
         SELECT hiring_request_id AS hiringId, COUNT(*) AS total,
                SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
                SUM(CASE WHEN status = 'shortlisted' THEN 1 ELSE 0 END) AS shortlisted,
+               SUM(CASE WHEN status = 'selected' THEN 1 ELSE 0 END) AS selected,
+               SUM(CASE WHEN status = 'hired' THEN 1 ELSE 0 END) AS hired,
                SUM(CASE WHEN status = 'discarded' THEN 1 ELSE 0 END) AS discarded,
                SUM(CASE WHEN evaluated_at IS NOT NULL THEN 1 ELSE 0 END) AS evaluated
         FROM hiring_candidates
@@ -173,7 +231,9 @@ export function createCandidateRepository(db: DbConfig) {
       const result = await pool
         .request()
         .input('id', sql.Int, linkId)
-        .query<CandidateLink>('SELECT id, hiring_request_id AS hiringRequestId, status, evaluated_at AS evaluatedAt FROM hiring_candidates WHERE id = @id')
+        .query<CandidateLink>(
+          'SELECT id, hiring_request_id AS hiringRequestId, candidate_id AS candidateId, status, evaluated_at AS evaluatedAt FROM hiring_candidates WHERE id = @id',
+        )
       return result.recordset[0] ?? null
     },
 
@@ -191,7 +251,9 @@ export function createCandidateRepository(db: DbConfig) {
           UPDATE hiring_candidates
           SET status = @status, decided_by = @actorId,
               decided_at = CASE WHEN @actorId IS NULL THEN NULL ELSE SYSUTCDATETIME() END,
-              discard_reason = @reason
+              discard_reason = @reason,
+              selected_by = CASE WHEN @status = 'discarded' THEN NULL ELSE selected_by END,
+              selected_at = CASE WHEN @status = 'discarded' THEN NULL ELSE selected_at END
           WHERE id = @id`)
     },
 
@@ -209,6 +271,156 @@ export function createCandidateRepository(db: DbConfig) {
           SET evaluation_score = @score, evaluation_comment = @comment, evaluated_by = @actorId, evaluated_at = SYSUTCDATETIME()
           WHERE id = @id AND evaluated_at IS NULL AND status = 'shortlisted'`)
       return result.rowsAffected[0] === 1
+    },
+
+    /** Quien pidió la vacante elige a un candidato evaluado para contratar, sin exceder las plazas. */
+    async selectForHire(hiringId: number, linkId: number, actorId: number): Promise<void> {
+      const pool = await getPool(db)
+      const tx = new sql.Transaction(pool)
+      await tx.begin()
+      try {
+        const vacancyResult = await new sql.Request(tx).input('id', sql.Int, hiringId).query<{
+          positions: number
+          filledAt: Date | null
+        }>('SELECT positions, filled_at AS filledAt FROM hiring_requests WITH (UPDLOCK, HOLDLOCK) WHERE id = @id')
+        const vacancy = vacancyResult.recordset[0]
+        if (!vacancy) throw new HiringError(404, 'Solicitud no encontrada')
+        if (vacancy.filledAt) throw new HiringError(409, 'La vacante ya está cubierta')
+
+        const linkResult = await new sql.Request(tx).input('id', sql.Int, linkId).query<CandidateLink>(
+          'SELECT id, hiring_request_id AS hiringRequestId, candidate_id AS candidateId, status, evaluated_at AS evaluatedAt FROM hiring_candidates WITH (UPDLOCK, HOLDLOCK) WHERE id = @id',
+        )
+        const link = linkResult.recordset[0]
+        if (!link || link.hiringRequestId !== hiringId) throw new HiringError(404, 'Candidato no encontrado en esta vacante')
+        if (link.status === 'selected' || link.status === 'hired') {
+          throw new HiringError(409, 'Este candidato ya fue elegido para contratar')
+        }
+        if (link.status !== 'shortlisted' || !link.evaluatedAt) {
+          throw new HiringError(409, 'Solo se puede elegir para contratar a un candidato ya evaluado')
+        }
+        if (await hasActiveEmployee(tx, link.candidateId)) {
+          throw new HiringError(409, 'Este candidato ya tiene una ficha de empleado activa')
+        }
+
+        const countResult = await new sql.Request(tx).input('hiringId', sql.Int, hiringId).query<{ taken: number }>(
+          "SELECT COUNT(*) AS taken FROM hiring_candidates WHERE hiring_request_id = @hiringId AND status IN ('selected', 'hired')",
+        )
+        if ((countResult.recordset[0]?.taken ?? 0) >= vacancy.positions) {
+          throw new HiringError(409, 'Ya hay candidatos elegidos o contratados para todas las plazas de esta vacante')
+        }
+
+        await new sql.Request(tx)
+          .input('id', sql.Int, linkId)
+          .input('actorId', sql.Int, actorId)
+          .query("UPDATE hiring_candidates SET status = 'selected', selected_by = @actorId, selected_at = SYSUTCDATETIME() WHERE id = @id")
+        await tx.commit()
+      } catch (error) {
+        await tx.rollback()
+        throw error
+      }
+    },
+
+    /** RRHH contrata al candidato elegido: crea su ficha y cierra la vacante al cubrir todas las plazas. */
+    async hire(hiringId: number, linkId: number, input: HireCandidateInput, actorId: number): Promise<void> {
+      const pool = await getPool(db)
+      const tx = new sql.Transaction(pool)
+      await tx.begin()
+      try {
+        const vacancyResult = await new sql.Request(tx).input('id', sql.Int, hiringId).query<VacancyLockRow>(`
+          SELECT h.job_title AS jobTitle, h.department_id AS departmentId, h.project_id AS projectId,
+                 h.positions, h.contract_type AS contractType, h.requested_by AS requestedBy,
+                 rb.is_active AS requesterActive, h.filled_at AS filledAt, r.status AS approvalStatus
+          FROM hiring_requests AS h WITH (UPDLOCK, HOLDLOCK)
+          JOIN approval_requests AS r ON r.id = h.approval_request_id
+          JOIN employees AS rb ON rb.id = h.requested_by
+          WHERE h.id = @id`)
+        const vacancy = vacancyResult.recordset[0]
+        if (!vacancy) throw new HiringError(404, 'Solicitud no encontrada')
+        if (vacancy.approvalStatus !== 'approved') throw new HiringError(409, 'La vacante aún no está autorizada por Dirección')
+        if (vacancy.filledAt) throw new HiringError(409, 'La vacante ya está cubierta')
+
+        const linkResult = await new sql.Request(tx).input('id', sql.Int, linkId).query<LinkWithTalentRow>(`
+          SELECT hc.id, hc.hiring_request_id AS hiringRequestId, hc.candidate_id AS candidateId,
+                 hc.status, hc.evaluated_at AS evaluatedAt,
+                 t.full_name AS fullName, t.email AS personalEmail, t.phone AS personalPhone
+          FROM hiring_candidates AS hc WITH (UPDLOCK, HOLDLOCK)
+          JOIN talent_candidates AS t ON t.id = hc.candidate_id
+          WHERE hc.id = @id`)
+        const link = linkResult.recordset[0]
+        if (!link || link.hiringRequestId !== hiringId) throw new HiringError(404, 'Candidato no encontrado en esta vacante')
+        if (link.status === 'hired') throw new HiringError(409, 'Este candidato ya fue contratado')
+        if (link.status !== 'selected') throw new HiringError(409, 'Primero debe elegirlo quien pidió la vacante')
+        if (await hasActiveEmployee(tx, link.candidateId)) {
+          throw new HiringError(409, 'Este candidato ya tiene una ficha de empleado activa')
+        }
+
+        const countResult = await new sql.Request(tx).input('hiringId', sql.Int, hiringId).query<{ hired: number }>(
+          "SELECT COUNT(*) AS hired FROM hiring_candidates WHERE hiring_request_id = @hiringId AND status = 'hired'",
+        )
+        const hiredCount = countResult.recordset[0]?.hired ?? 0
+        if (hiredCount >= vacancy.positions) throw new HiringError(409, 'La vacante ya está cubierta')
+
+        let employeeId: number
+        try {
+          const insertReq = new sql.Request(tx)
+            .input('employeeNumber', sql.NVarChar(20), input.employeeNumber)
+            .input('fullName', sql.NVarChar(200), link.fullName)
+            .input('email', sql.NVarChar(254), input.email)
+            .input('personalEmail', sql.NVarChar(254), link.personalEmail)
+            .input('personalPhone', sql.NVarChar(30), link.personalPhone)
+            .input('jobTitle', sql.NVarChar(100), vacancy.jobTitle)
+            .input('departmentId', sql.Int, vacancy.departmentId)
+            .input('projectId', sql.Int, vacancy.projectId)
+            .input('supervisorId', sql.Int, vacancy.requesterActive ? vacancy.requestedBy : null)
+            .input('hireDate', sql.Date, input.hireDate)
+            .input('contractType', sql.NVarChar(20), vacancy.contractType)
+            .input('contractEnd', sql.Date, vacancy.contractType === 'indefinido' ? null : input.contractEnd)
+          const created = await insertReq.query<{ id: number }>(`
+            DECLARE @new TABLE (id INT);
+            INSERT INTO employees (
+              employee_number, full_name, email, personal_email, personal_phone,
+              job_title, department_id, project_id, supervisor_id,
+              hire_date, contract_type, contract_start, contract_end
+            )
+            OUTPUT INSERTED.id INTO @new
+            VALUES (
+              ISNULL(@employeeNumber, LEFT('TMP-' + REPLACE(CONVERT(NVARCHAR(36), NEWID()), '-', ''), 20)),
+              @fullName, @email, @personalEmail, @personalPhone,
+              @jobTitle, @departmentId, @projectId, @supervisorId,
+              @hireDate, @contractType, @hireDate, @contractEnd
+            );
+            IF @employeeNumber IS NULL
+              UPDATE employees SET employee_number = '${AUTO_NUMBER_PREFIX}' + CONVERT(NVARCHAR(12), id)
+              WHERE id = (SELECT id FROM @new);
+            SELECT id FROM @new;`)
+          employeeId = created.recordset[0]!.id
+        } catch (error) {
+          if (isUniqueViolation(error)) {
+            throw new HiringError(409, 'Ya existe un empleado con ese número o correo de empresa')
+          }
+          throw error
+        }
+
+        await new sql.Request(tx)
+          .input('linkId', sql.Int, linkId)
+          .input('employeeId', sql.Int, employeeId)
+          .input('actorId', sql.Int, actorId)
+          .query(`
+            UPDATE hiring_candidates
+            SET status = 'hired', hired_employee_id = @employeeId, hired_by = @actorId, hired_at = SYSUTCDATETIME()
+            WHERE id = @linkId`)
+
+        if (hiredCount + 1 >= vacancy.positions) {
+          await new sql.Request(tx)
+            .input('id', sql.Int, hiringId)
+            .query('UPDATE hiring_requests SET filled_at = SYSUTCDATETIME() WHERE id = @id')
+        }
+
+        await tx.commit()
+      } catch (error) {
+        await tx.rollback()
+        throw error
+      }
     },
 
     async setFormUrl(hiringId: number, url: string | null): Promise<void> {

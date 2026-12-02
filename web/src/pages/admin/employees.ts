@@ -7,7 +7,7 @@ export interface EmployeeSummary {
   id: number
   employeeNumber: string
   fullName: string
-  email: string
+  email: string | null
   jobTitle: string | null
   departmentId: number | null
   departmentName: string | null

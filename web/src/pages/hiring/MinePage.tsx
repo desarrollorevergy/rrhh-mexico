@@ -7,11 +7,12 @@ import { FilterSelect, ResultCount, SearchBox, Toolbar } from '../shared/toolbar
 import { hiringApi, type Hiring } from './api.ts'
 import { HiringRow, PAGE, PageTitle } from './parts.tsx'
 
-type Group = 'open' | 'authorized' | 'closed' | 'all'
+type Group = 'open' | 'authorized' | 'filled' | 'closed' | 'all'
 
 const GROUPS: { id: Group; label: string; test: (item: Hiring) => boolean }[] = [
   { id: 'open', label: 'En aprobación', test: (item) => item.stage.startsWith('pending') },
   { id: 'authorized', label: 'Autorizadas', test: (item) => item.stage === 'authorized' },
+  { id: 'filled', label: 'Cubiertas', test: (item) => item.stage === 'filled' },
   { id: 'closed', label: 'Rechazadas o canceladas', test: (item) => item.stage === 'rejected' || item.stage === 'cancelled' },
   { id: 'all', label: 'Todas', test: () => true },
 ]

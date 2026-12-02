@@ -109,11 +109,11 @@ export function folioOf(id: number): string {
   return `SC-${String(id).padStart(4, '0')}`
 }
 
-export type HiringStage = 'pending_hr' | 'pending_direction' | 'authorized' | 'rejected' | 'cancelled'
+export type HiringStage = 'pending_hr' | 'pending_direction' | 'authorized' | 'filled' | 'rejected' | 'cancelled'
 
-/** Cadena del motor: paso 0 RRHH, paso 1 Dirección. */
-export function stageOf(status: ApprovalStatus, currentStep: number): HiringStage {
-  if (status === 'approved') return 'authorized'
+/** Cadena del motor: paso 0 RRHH, paso 1 Dirección; cubierta al contratar todas las plazas. */
+export function stageOf(status: ApprovalStatus, currentStep: number, filled: boolean = false): HiringStage {
+  if (status === 'approved') return filled ? 'filled' : 'authorized'
   if (status === 'rejected' || status === 'cancelled') return status
   return currentStep === 0 ? 'pending_hr' : 'pending_direction'
 }
@@ -140,7 +140,7 @@ export function seesAll(roles: readonly Role[]): boolean {
 /** Origen elegible a mano. 'portal' lo pondrá Recepción de CVs. */
 export const CANDIDATE_SOURCES = ['correo', 'recomendacion', 'bolsa_trabajo', 'otro'] as const
 export type CandidateSource = (typeof CANDIDATE_SOURCES)[number] | 'portal'
-export type CandidateStatus = 'pending' | 'shortlisted' | 'discarded'
+export type CandidateStatus = 'pending' | 'shortlisted' | 'selected' | 'hired' | 'discarded'
 
 export interface CandidateInput {
   fullName: string
@@ -224,4 +224,31 @@ export function parseFormUrl(body: unknown): string | null {
 /** Ven los candidatos de una vacante RRHH y quien la pidió. Dirección, solo la vacante y su estado. */
 export function canSeeCandidates(roles: readonly Role[], isRequester: boolean): boolean {
   return isHr(roles) || isRequester
+}
+
+// --- Contratación (etapa 4) ---
+
+export interface HireCandidateInput {
+  hireDate: DateKey
+  contractEnd: DateKey | null
+  employeeNumber: string | null
+  email: string | null
+}
+
+/** Datos para crear la ficha al contratar: número y correo de empresa son opcionales. */
+export function parseHireCandidate(body: unknown, contractType: ContractType): HireCandidateInput {
+  const data = objectOf(body)
+  if (!isValidDate(data.hireDate)) throw new HiringError(400, 'Indica una fecha de ingreso válida')
+  const employeeNumber = optionalText(data.employeeNumber, 20)
+  const email = optionalText(data.email, 254)?.toLowerCase() ?? null
+  if (email && !EMAIL.test(email)) throw new HiringError(400, 'El correo de empresa no es válido')
+
+  const rawEnd = optionalText(data.contractEnd, 10)
+  let contractEnd: DateKey | null = null
+  if (contractType !== 'indefinido' && rawEnd !== null) {
+    if (!isValidDate(rawEnd)) throw new HiringError(400, 'El fin del contrato no es una fecha válida')
+    if (rawEnd < data.hireDate) throw new HiringError(400, 'El fin del contrato no puede ser anterior al ingreso')
+    contractEnd = rawEnd
+  }
+  return { hireDate: data.hireDate, contractEnd, employeeNumber, email }
 }

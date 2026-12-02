@@ -68,8 +68,8 @@ export function HiringRow({ item, showRequester = false }: { item: Hiring; showR
         .join(' · ')}
       right={<StageBadge stage={item.stage} />}
     >
-      {item.stage === 'authorized' ? (
-        <p className="text-xs font-medium text-muted">{summaryLabel(item.candidateSummary)}</p>
+      {item.stage === 'authorized' || item.stage === 'filled' ? (
+        <p className="text-xs font-medium text-muted">{summaryLabel(item.candidateSummary, item.positions)}</p>
       ) : (
         <ProgressSteps progress={item.progress} />
       )}

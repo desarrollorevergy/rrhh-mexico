@@ -13,6 +13,7 @@ import {
   HiringError,
   isHr,
   minStartDate,
+  parseHireCandidate,
   seesAll,
   stageOf,
   type AddCandidateInput,
@@ -32,7 +33,7 @@ export const HIRING_TYPE = 'hiring_request'
 export type ProgressState = 'done' | 'current' | 'pending' | 'rejected' | 'skipped'
 
 export interface ProgressItem {
-  key: 'created' | 'rrhh' | 'direction' | 'open'
+  key: 'created' | 'rrhh' | 'direction' | 'open' | 'filled'
   label: string
   state: ProgressState
   byName: string | null
@@ -58,6 +59,7 @@ export interface HiringView {
   technicalKnowledge: string
   requestedByName: string
   createdAt: Date
+  filledAt: Date | null
   stage: HiringStage
   progress: ProgressItem[]
   canDecide: boolean
@@ -68,15 +70,25 @@ export interface HiringView {
   candidates: CandidateView[] | null
   /** RRHH vincula candidatos a una vacante autorizada. */
   canAddCandidates: boolean
-  /** Quien la pidió elige quién pasa a evaluación. */
+  /** Quien la pidió elige quién pasa a evaluación y a quién se contrata. */
   canChooseCandidates: boolean
   /** Enlace de Microsoft Forms de la evaluación técnica (uno por vacante). Solo con `candidates`. */
   evaluationFormUrl: string | null
   /** RRHH pone el enlace y registra los resultados. */
   canEvaluate: boolean
+  /** RRHH formaliza la contratación de un candidato elegido y crea su ficha. */
+  canHire: boolean
 }
 
-const EMPTY_SUMMARY: CandidateSummary = { total: 0, pending: 0, shortlisted: 0, discarded: 0, evaluated: 0 }
+const EMPTY_SUMMARY: CandidateSummary = {
+  total: 0,
+  pending: 0,
+  shortlisted: 0,
+  selected: 0,
+  hired: 0,
+  discarded: 0,
+  evaluated: 0,
+}
 
 export interface HiringOptions {
   minDate: DateKey
@@ -103,6 +115,7 @@ interface Row {
   requestedBy: number
   requestedByName: string
   createdAt: Date
+  filledAt: Date | null
   approvalId: number
   approvalStatus: ApprovalStatus
   currentStep: number
@@ -122,7 +135,7 @@ const SELECT = `
          p.code AS projectCode, p.name AS projectName, h.positions, h.reason, h.contract_type AS contractType,
          CONVERT(char(10), h.start_date, 23) AS startDate, h.education, h.experience,
          h.technical_knowledge AS technicalKnowledge, h.requested_by AS requestedBy, rb.full_name AS requestedByName,
-         h.created_at AS createdAt, h.evaluation_form_url AS evaluationFormUrl, r.id AS approvalId, r.status AS approvalStatus, r.current_step AS currentStep
+         h.created_at AS createdAt, h.filled_at AS filledAt, h.evaluation_form_url AS evaluationFormUrl, r.id AS approvalId, r.status AS approvalStatus, r.current_step AS currentStep
   FROM hiring_requests AS h
   JOIN approval_requests AS r ON r.id = h.approval_request_id
   JOIN departments AS d ON d.id = h.department_id
@@ -148,8 +161,11 @@ async function translating<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Seguimiento: Solicitud → RRHH → Dirección → Vacante abierta. */
-export function buildProgress(row: Pick<Row, 'approvalStatus' | 'currentStep' | 'requestedByName' | 'createdAt'>, actions: ActionEntry[]): ProgressItem[] {
+/** Seguimiento: Solicitud → RRHH → Dirección → Vacante abierta → Vacante cubierta. */
+export function buildProgress(
+  row: Pick<Row, 'approvalStatus' | 'currentStep' | 'requestedByName' | 'createdAt' | 'filledAt'>,
+  actions: ActionEntry[],
+): ProgressItem[] {
   const status = row.approvalStatus
   const item = (key: ProgressItem['key'], label: string, state: ProgressState, extra: Partial<ProgressItem> = {}): ProgressItem => ({
     key,
@@ -177,6 +193,12 @@ export function buildProgress(row: Pick<Row, 'approvalStatus' | 'currentStep' | 
     item('open', 'Vacante abierta', status === 'approved' ? 'done' : status === 'pending' ? 'pending' : 'skipped', {
       at: status === 'approved' ? (authorized?.at ?? null) : null,
     }),
+    item(
+      'filled',
+      'Vacante cubierta',
+      status === 'approved' ? (row.filledAt ? 'done' : 'pending') : status === 'pending' ? 'pending' : 'skipped',
+      { at: row.filledAt },
+    ),
   ]
 }
 
@@ -222,7 +244,7 @@ export function createHiringService(options: HiringServiceOptions) {
     summary: CandidateSummary,
     candidates: CandidateView[] | null,
   ): HiringView {
-    const stage = stageOf(row.approvalStatus, row.currentStep)
+    const stage = stageOf(row.approvalStatus, row.currentStep, row.filledAt !== null)
     const decided = actions.some((entry) => entry.action === 'approved' || entry.action === 'rejected')
     const hr = isHr(actor.roles)
     const own = row.requestedBy === actor.employeeId
@@ -247,6 +269,7 @@ export function createHiringService(options: HiringServiceOptions) {
       technicalKnowledge: row.technicalKnowledge,
       requestedByName: row.requestedByName,
       createdAt: row.createdAt,
+      filledAt: row.filledAt,
       stage,
       progress: buildProgress(row, actions),
       canDecide,
@@ -257,6 +280,7 @@ export function createHiringService(options: HiringServiceOptions) {
       canChooseCandidates: stage === 'authorized' && own,
       evaluationFormUrl: candidates === null ? null : row.evaluationFormUrl,
       canEvaluate: stage === 'authorized' && hr,
+      canHire: stage === 'authorized' && hr,
     }
   }
 
@@ -281,10 +305,11 @@ export function createHiringService(options: HiringServiceOptions) {
     return toView(row, actions.get(row.approvalId) ?? [], actor, summaries.get(id) ?? EMPTY_SUMMARY, candidates)
   }
 
-  /** Vacante abierta (autorizada) o error. */
+  /** Vacante abierta (autorizada y con plazas por cubrir) o error. */
   async function openRow(id: number): Promise<Row> {
     const row = await rowById(id)
     if (row.approvalStatus !== 'approved') throw new HiringError(409, 'La vacante aún no está autorizada por Dirección')
+    if (row.filledAt) throw new HiringError(409, 'La vacante ya está cubierta')
     return row
   }
 
@@ -462,11 +487,12 @@ export function createHiringService(options: HiringServiceOptions) {
       return viewById(id, actor)
     },
 
-    /** Quien pidió la vacante: descarta, con motivo. Sin revisar o ya en evaluación (también evaluado). */
+    /** Quien pidió la vacante: descarta, con motivo. Sin revisar, en evaluación o elegido para contratar. */
     async discard(actor: Actor, id: number, linkId: number, reason: string): Promise<HiringView> {
       await chooserRow(actor, id)
       const link = await linkOf(id, linkId)
       if (link.status === 'discarded') throw new HiringError(409, 'Este candidato ya está descartado')
+      if (link.status === 'hired') throw new HiringError(409, 'Este candidato ya fue contratado')
       await candidatesRepo.setStatus(linkId, 'discarded', actor.employeeId, reason)
       return viewById(id, actor)
     },
@@ -499,6 +525,22 @@ export function createHiringService(options: HiringServiceOptions) {
       if (!(await candidatesRepo.evaluate(linkId, input, actor.employeeId))) {
         throw new HiringError(409, 'La evaluación ya está registrada y no se puede corregir')
       }
+      return viewById(id, actor)
+    },
+
+    /** Quien pidió la vacante elige para contratar a un candidato ya evaluado. */
+    async selectCandidate(actor: Actor, id: number, linkId: number): Promise<HiringView> {
+      await chooserRow(actor, id)
+      await candidatesRepo.selectForHire(id, linkId, actor.employeeId)
+      return viewById(id, actor)
+    },
+
+    /** RRHH formaliza la contratación del candidato elegido, crea su ficha y cierra la vacante si se cubren todas las plazas. */
+    async hireCandidate(actor: Actor, id: number, linkId: number, rawBody: unknown): Promise<HiringView> {
+      requireHr(actor)
+      const row = await openRow(id)
+      const input = parseHireCandidate(rawBody, row.contractType)
+      await candidatesRepo.hire(id, linkId, input, actor.employeeId)
       return viewById(id, actor)
     },
   }

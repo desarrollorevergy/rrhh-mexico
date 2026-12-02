@@ -217,7 +217,7 @@ export interface PayrollWeek {
   employeeId: number
   employeeNumber: string
   employeeName: string
-  email: string
+  email: string | null
   departmentName: string | null
   weekStart: string
   weekEnd: string

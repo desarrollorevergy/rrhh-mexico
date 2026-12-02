@@ -197,7 +197,7 @@ export default function EmployeeFormPage() {
         </Link>
         <div>
           <h1 className="text-xl font-bold">{id === null ? 'Nuevo empleado' : 'Editar expediente'}</h1>
-          <p className="text-xs text-muted">Solo son obligatorios el número, el nombre y el correo de empresa.</p>
+          <p className="text-xs text-muted">Solo son obligatorios el número y el nombre; el correo de empresa enlaza su cuenta M365.</p>
         </div>
       </div>
 
@@ -207,10 +207,9 @@ export default function EmployeeFormPage() {
           {input('fullName', 'Nombre completo', { required: true, maxLength: 200, wide: true })}
           {input('email', 'Email empresa', {
             type: 'email',
-            required: true,
             maxLength: 254,
             wide: true,
-            hint: 'Con este correo se enlaza su cuenta de Microsoft 365 con la ficha.',
+            hint: 'Con este correo se enlaza su cuenta de Microsoft 365 con la ficha. Puede quedar vacío mientras IT la crea.',
           })}
           <div>
             <label className={LABEL} htmlFor="emp-status">Estatus</label>

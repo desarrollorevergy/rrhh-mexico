@@ -5,7 +5,7 @@ import type { ProgressItem } from '../shared/requests.tsx'
 
 export type HiringReason = 'nuevo' | 'sustitucion' | 'incremento_actividad' | 'cobertura_vacaciones'
 export type ContractType = 'indefinido' | 'proyecto'
-export type HiringStage = 'pending_hr' | 'pending_direction' | 'authorized' | 'rejected' | 'cancelled'
+export type HiringStage = 'pending_hr' | 'pending_direction' | 'authorized' | 'filled' | 'rejected' | 'cancelled'
 
 export interface Hiring {
   id: number
@@ -24,6 +24,7 @@ export interface Hiring {
   technicalKnowledge: string
   requestedByName: string
   createdAt: string
+  filledAt: string | null
   stage: HiringStage
   progress: ProgressItem[]
   canDecide: boolean
@@ -37,15 +38,19 @@ export interface Hiring {
   evaluationFormUrl: string | null
   /** RRHH pone el enlace y registra los resultados. */
   canEvaluate: boolean
+  /** RRHH formaliza la contratación de un candidato elegido y crea su ficha. */
+  canHire: boolean
 }
 
 export type CandidateSource = 'portal' | 'correo' | 'recomendacion' | 'bolsa_trabajo' | 'otro'
-export type CandidateStatus = 'pending' | 'shortlisted' | 'discarded'
+export type CandidateStatus = 'pending' | 'shortlisted' | 'selected' | 'hired' | 'discarded'
 
 export interface CandidateSummary {
   total: number
   pending: number
   shortlisted: number
+  selected: number
+  hired: number
   discarded: number
   evaluated: number
 }
@@ -71,6 +76,12 @@ export interface Candidate {
   evaluationComment: string | null
   evaluatedByName: string | null
   evaluatedAt: string | null
+  selectedByName: string | null
+  selectedAt: string | null
+  hiredEmployeeId: number | null
+  hiredEmployeeNumber: string | null
+  hiredByName: string | null
+  hiredAt: string | null
 }
 
 export interface TalentMatch {
@@ -89,6 +100,13 @@ export interface CandidateInput {
   experience: string
   source: CandidateSource | ''
   notes: string
+}
+
+export interface HireCandidateInput {
+  hireDate: string
+  contractEnd?: string
+  employeeNumber?: string
+  email?: string
 }
 
 export interface HiringOptions {
@@ -132,20 +150,32 @@ export const MANUAL_SOURCES: CandidateSource[] = ['correo', 'recomendacion', 'bo
 export const CANDIDATE_STATUS_LABELS: Record<CandidateStatus, string> = {
   pending: 'Sin revisar',
   shortlisted: 'Pasa a evaluación',
+  selected: 'Elegido para contratar',
+  hired: 'Contratado',
   discarded: 'Descartado',
 }
 
 export const CANDIDATE_STATUS_STYLES: Record<CandidateStatus, string> = {
   pending: 'bg-amber-100 text-amber-800',
   shortlisted: 'bg-green-100 text-green-800',
+  selected: 'bg-indigo-100 text-indigo-800',
+  hired: 'bg-blue-100 text-blue-800',
   discarded: 'bg-gray-200 text-gray-700',
 }
 
-/** «3 candidatos · 1 en evaluación». */
-export function summaryLabel(summary: CandidateSummary): string {
-  if (summary.total === 0) return 'Sin candidatos aún'
+/** «1 de 2 plazas cubiertas · 3 candidatos · 1 por contratar». */
+export function summaryLabel(summary: CandidateSummary, positions?: number): string {
+  const filledPart =
+    positions !== undefined && summary.hired > 0
+      ? positions === 1
+        ? '1 plaza cubierta'
+        : `${summary.hired} de ${positions} plazas cubiertas`
+      : null
+  if (summary.total === 0) return filledPart ?? 'Sin candidatos aún'
   return [
+    filledPart,
     summary.total === 1 ? '1 candidato' : `${summary.total} candidatos`,
+    summary.selected > 0 ? `${summary.selected} por contratar` : null,
     summary.shortlisted > 0 ? `${summary.shortlisted} en evaluación` : null,
     summary.evaluated > 0 ? `${summary.evaluated} evaluados` : null,
     summary.pending > 0 ? `${summary.pending} sin revisar` : null,
@@ -160,6 +190,7 @@ export const STAGE_LABELS: Record<HiringStage, string> = {
   pending_hr: 'Pendiente de RRHH',
   pending_direction: 'Pendiente de Dirección',
   authorized: 'Vacante autorizada',
+  filled: 'Vacante cubierta',
   rejected: 'Rechazada',
   cancelled: 'Cancelada',
 }
@@ -168,6 +199,7 @@ export const STAGE_STYLES: Record<HiringStage, string> = {
   pending_hr: 'bg-amber-100 text-amber-800',
   pending_direction: 'bg-amber-100 text-amber-800',
   authorized: 'bg-green-100 text-green-800',
+  filled: 'bg-blue-100 text-blue-800',
   rejected: 'bg-red-100 text-red-800',
   cancelled: 'bg-gray-200 text-gray-700',
 }
@@ -205,6 +237,9 @@ export const hiringApi = {
   setFormUrl: (id: number, url: string) => apiPost<Hiring>(`/api/hiring/${id}/form-url`, { url }),
   evaluate: (id: number, linkId: number, score: number, comment: string) =>
     apiPost<Hiring>(`/api/hiring/${id}/candidates/${linkId}/evaluate`, { score, comment }),
+  selectCandidate: (id: number, linkId: number) => apiPost<Hiring>(`/api/hiring/${id}/candidates/${linkId}/select`),
+  hireCandidate: (id: number, linkId: number, input: HireCandidateInput) =>
+    apiPost<Hiring>(`/api/hiring/${id}/candidates/${linkId}/hire`, input),
 }
 
 /** «72.5» o «80»: la calificación sin ceros de sobra. */

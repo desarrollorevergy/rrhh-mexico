@@ -87,7 +87,7 @@ export interface DebtTask {
 export interface ItTask {
   id: number
   employeeName: string
-  email: string
+  email: string | null
   jobTitle: string | null
   departmentName: string | null
   effectiveDate: string
