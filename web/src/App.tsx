@@ -20,6 +20,9 @@ const HiringReviewPage = lazy(() => import('./pages/hiring/ReviewPage.tsx'))
 const HiringDetailPage = lazy(() => import('./pages/hiring/DetailPage.tsx'))
 const HiringCandidatePage = lazy(() => import('./pages/hiring/CandidatePage.tsx'))
 const HiringAddCandidatePage = lazy(() => import('./pages/hiring/AddCandidatePage.tsx'))
+const ProfilesPage = lazy(() => import('./pages/profiles/ProfilesPage.tsx'))
+const ProfileDetailPage = lazy(() => import('./pages/profiles/ProfileDetailPage.tsx'))
+const ProfileFormPage = lazy(() => import('./pages/profiles/ProfileFormPage.tsx'))
 const TerminationsLayout = lazy(() => import('./pages/terminations/TerminationsLayout.tsx'))
 const TerminationsMinePage = lazy(() => import('./pages/terminations/MinePage.tsx'))
 const TerminationsNewPage = lazy(() => import('./pages/terminations/NewPage.tsx'))
@@ -127,6 +130,38 @@ function App() {
               element={
                 <Suspense fallback={null}>
                   <EmployeeFormPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="perfiles"
+              element={
+                <Suspense fallback={null}>
+                  <ProfilesPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="perfiles/nuevo"
+              element={
+                <Suspense fallback={null}>
+                  <ProfileFormPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="perfiles/:id"
+              element={
+                <Suspense fallback={null}>
+                  <ProfileDetailPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="perfiles/:id/editar"
+              element={
+                <Suspense fallback={null}>
+                  <ProfileFormPage />
                 </Suspense>
               }
             />

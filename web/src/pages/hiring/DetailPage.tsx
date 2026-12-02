@@ -301,6 +301,16 @@ export default function DetailPage() {
               <div className={`${CARD} grid grid-cols-1 content-start gap-x-10 gap-y-7 p-6 min-[700px]:grid-cols-2`}>
                 <Section title="Vacante">
                   <Row label="Puesto" value={item.jobTitle} />
+                  {item.jobProfileId !== null && (
+                    <Row
+                      label="Perfil del catálogo"
+                      value={
+                        <Link to={`/perfiles/${item.jobProfileId}`} className="font-semibold text-accent hover:underline">
+                          {item.jobProfileTitle ?? 'Ver perfil'}
+                        </Link>
+                      }
+                    />
+                  )}
                   <Row label="Plazas" value={item.positions} />
                   {showCandidates && <Row label="Plazas cubiertas" value={`${item.candidateSummary.hired} de ${item.positions}`} />}
                   <Row label="Departamento" value={item.departmentName} />

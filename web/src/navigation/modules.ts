@@ -110,7 +110,7 @@ export const MODULES: AppModule[] = [
     description: 'Catálogo con fichas descriptivas de todos los puestos.',
     icon: List,
     path: '/perfiles',
-    available: false,
+    available: true,
   },
   {
     num: '10',

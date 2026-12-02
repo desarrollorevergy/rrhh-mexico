@@ -388,6 +388,23 @@ También quedan pendientes los avisos por correo (supervisor, RRHH y colaborador
 1. a 6. Datos, responsable, Dirección, adeudos, RRHH e IT — **hechas en código el 2026-11-17**, con pruebas. Falta verlas en el navegador.
 7. Adjuntos (Azure Blob) y avisos por correo — pendientes por decisión del usuario.
 
+## Módulo 09 — Perfiles de Puesto (hecho en código el 2026-12-01)
+
+### Reglas confirmadas (2026-12-01)
+
+- **Secciones (6, según el documento funcional):** Identificación (nombre del puesto, departamento, área, reporta a, nivel jerárquico), Objetivo del puesto, Funciones principales, Requisitos (escolaridad, experiencia, conocimientos técnicos e idiomas), Competencias y Condiciones de trabajo (horario, ubicación, viajes y riesgos laborales).
+- **Campos obligatorios:** nombre del puesto, departamento, objetivo, funciones principales y los 3 requisitos que usa Contratación (escolaridad, experiencia y conocimientos técnicos); el resto son opcionales. No se repite el mismo nombre de puesto en el mismo departamento.
+- **Permisos:** RRHH crea, edita, activa/desactiva y elimina; responsables y Dirección consultan todos los perfiles activos en solo lectura; cualquier colaborador consulta el suyo en «Mi perfil» (tarjeta 09 disponible para todos).
+- **Vínculo con el empleado:** columna opcional `employees.job_profile_id` editable por RRHH en la Ficha y rellenada automáticamente al contratar desde una vacante con perfil; si el colaborador aún no tiene `job_profile_id`, «Mi perfil» busca por coincidencia exacta de `job_title` (priorizando su departamento).
+- **Vínculo con Contratación:** en `/contratacion/nueva` se puede elegir un perfil activo del catálogo (rellena puesto, departamento y requisitos como base editable y guarda `hiring_requests.job_profile_id`) o escribir un puesto nuevo en texto libre.
+- **Eliminación:** si el perfil no tiene empleados ni vacantes vinculadas se borra; si ya está en uso se desactiva (`is_active = 0`) para conservar el historial.
+
+### Cómo está implementado
+
+- **Datos:** migración `016_job_profiles.sql` (`job_profiles` y claves foráneas `employees.job_profile_id` y `hiring_requests.job_profile_id`).
+- **API** (`api/src/profiles/`): reglas puras en `rules.ts`, servicio en `service.ts` y rutas `/api/job-profiles` en `routes.ts`: listar catálogo, `options`, `mine`, crear, `:id`, actualizar y eliminar/desactivar.
+- **Front** (`web/src/pages/profiles/`): `/perfiles` con pestañas «Catálogo» y «Mi perfil», `/perfiles/nuevo`, `/perfiles/:id` y `/perfiles/:id/editar`, más selector e hipervínculos en Contratación y Ficha de Empleado. Falta revisarlo en el navegador.
+
 ## Dudas pendientes (no decidir sin confirmar)
 
 Las dudas 1 a 7 y la 10 (sábado, umbral de extra, festivos, fichaje olvidado, ubicación, medianoche, sin conexión y redondeo) quedaron resueltas el 2026-11-12; están en la sección del módulo 01. La 8 (rol SuperAdmin) se resolvió el 2026-11-13 con el rol Administrador. La 9 (identificación del empleado) se resolvió el 2026-11-13: enlace por correo. La 11 (aprobar la propia solicitud) también: sí se puede con el rol aprobador (ver «Motor de aprobaciones»). Se conserva la numeración. No quedan dudas abiertas.

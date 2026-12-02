@@ -17,6 +17,8 @@ export interface EmployeeInput {
   /** Correo de empresa: con él se enlaza la cuenta con la ficha. Puede quedar vacío al contratar. */
   email: string | null
   jobTitle: string | null
+  /** Perfil de puesto del catálogo (módulo 09). */
+  jobProfileId: number | null
   /** Alta IMSS Revergy (AAAA-MM-DD). De ella sale la antigüedad para las vacaciones. */
   hireDate: string | null
   /** Baja IMSS (AAAA-MM-DD). */
@@ -149,6 +151,7 @@ export function parseEmployee(body: unknown): Parsed<EmployeeInput> {
         fullName,
         email: email || null,
         jobTitle: optional('jobTitle', 100, 'El puesto'),
+        jobProfileId: id('jobProfileId', 'El perfil de puesto no es válido'),
         hireDate,
         imssEndDate,
         departmentId: id('departmentId', 'El departamento no es válido'),

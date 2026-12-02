@@ -82,6 +82,16 @@ export function EmployeeFileView({ employee, canEdit }: { employee: EmployeeFile
         <div className={`${CARD} grid grid-cols-1 gap-x-10 gap-y-8 p-6 min-[700px]:grid-cols-2 min-[1000px]:col-span-2`}>
           <Section title="Datos laborales">
             <Row label="Puesto de trabajo" value={employee.jobTitle} />
+            <Row
+              label="Perfil de puesto"
+              value={
+                employee.jobProfileId !== null ? (
+                  <Link to={`/perfiles/${employee.jobProfileId}`} className="font-semibold text-accent hover:underline">
+                    {employee.jobProfileTitle ?? 'Ver perfil'}
+                  </Link>
+                ) : null
+              }
+            />
             <Row label="Departamento" value={employee.departmentName} />
             <Row label="Analítica" value={projectLabel(employee)} />
             <Row label="Supervisor" value={employee.supervisorName} />

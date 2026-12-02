@@ -45,6 +45,8 @@ export interface ProgressItem {
 export interface HiringView {
   id: number
   folio: string
+  jobProfileId: number | null
+  jobProfileTitle: string | null
   jobTitle: string
   departmentId: number
   departmentName: string
@@ -90,16 +92,30 @@ const EMPTY_SUMMARY: CandidateSummary = {
   evaluated: 0,
 }
 
+export interface HiringProfileOption {
+  id: number
+  title: string
+  departmentId: number
+  departmentName: string
+  education: string
+  experience: string
+  technicalKnowledge: string
+}
+
 export interface HiringOptions {
   minDate: DateKey
   /** Departamento de quien pide: se propone por defecto. */
   defaultDepartmentId: number | null
   departments: { id: number; name: string }[]
   projects: { id: number; code: string; name: string | null }[]
+  /** Perfiles de puesto activos para importar requisitos al pedir la vacante. */
+  jobProfiles: HiringProfileOption[]
 }
 
 interface Row {
   id: number
+  jobProfileId: number | null
+  jobProfileTitle: string | null
   jobTitle: string
   departmentId: number
   departmentName: string
@@ -131,7 +147,8 @@ interface ActionEntry {
 }
 
 const SELECT = `
-  SELECT h.id, h.job_title AS jobTitle, h.department_id AS departmentId, d.name AS departmentName,
+  SELECT h.id, h.job_profile_id AS jobProfileId, jp.title AS jobProfileTitle,
+         h.job_title AS jobTitle, h.department_id AS departmentId, d.name AS departmentName,
          p.code AS projectCode, p.name AS projectName, h.positions, h.reason, h.contract_type AS contractType,
          CONVERT(char(10), h.start_date, 23) AS startDate, h.education, h.experience,
          h.technical_knowledge AS technicalKnowledge, h.requested_by AS requestedBy, rb.full_name AS requestedByName,
@@ -140,7 +157,8 @@ const SELECT = `
   JOIN approval_requests AS r ON r.id = h.approval_request_id
   JOIN departments AS d ON d.id = h.department_id
   JOIN projects AS p ON p.id = h.project_id
-  JOIN employees AS rb ON rb.id = h.requested_by`
+  JOIN employees AS rb ON rb.id = h.requested_by
+  LEFT JOIN job_profiles AS jp ON jp.id = h.job_profile_id`
 
 const APPROVAL_ERRORS: Partial<Record<ApprovalError['code'], [number, string]>> = {
   not_allowed: [403, 'No te corresponde esta decisión'],
@@ -255,6 +273,8 @@ export function createHiringService(options: HiringServiceOptions) {
     return {
       id: row.id,
       folio: folioOf(row.id),
+      jobProfileId: row.jobProfileId,
+      jobProfileTitle: row.jobProfileTitle,
       jobTitle: row.jobTitle,
       departmentId: row.departmentId,
       departmentName: row.departmentName,
@@ -343,6 +363,13 @@ export function createHiringService(options: HiringServiceOptions) {
       const projects = await pool
         .request()
         .query<{ id: number; code: string; name: string | null }>('SELECT id, code, name FROM projects WHERE is_active = 1 ORDER BY code')
+      const jobProfiles = await pool.request().query<HiringProfileOption>(`
+        SELECT jp.id, jp.title, jp.department_id AS departmentId, d.name AS departmentName,
+               jp.education, jp.experience, jp.technical_knowledge AS technicalKnowledge
+        FROM job_profiles AS jp
+        JOIN departments AS d ON d.id = jp.department_id
+        WHERE jp.is_active = 1
+        ORDER BY d.name, jp.title`)
       const mine = await pool
         .request()
         .input('id', sql.Int, actor.employeeId)
@@ -352,6 +379,7 @@ export function createHiringService(options: HiringServiceOptions) {
         defaultDepartmentId: mine.recordset[0]?.departmentId ?? null,
         departments: departments.recordset,
         projects: projects.recordset,
+        jobProfiles: jobProfiles.recordset,
       }
     },
 
@@ -366,15 +394,21 @@ export function createHiringService(options: HiringServiceOptions) {
         .request()
         .input('departmentId', sql.Int, input.departmentId)
         .input('projectId', sql.Int, input.projectId)
-        .query<{ departments: number; projects: number }>(`
+        .input('jobProfileId', sql.Int, input.jobProfileId)
+        .query<{ departments: number; projects: number; profiles: number }>(`
           SELECT (SELECT COUNT(*) FROM departments WHERE id = @departmentId AND is_active = 1) AS departments,
-                 (SELECT COUNT(*) FROM projects WHERE id = @projectId AND is_active = 1) AS projects`)
+                 (SELECT COUNT(*) FROM projects WHERE id = @projectId AND is_active = 1) AS projects,
+                 (SELECT COUNT(*) FROM job_profiles WHERE id = @jobProfileId AND is_active = 1) AS profiles`)
       if (!valid.recordset[0]?.departments) throw new HiringError(400, 'El departamento no existe')
       if (!valid.recordset[0]?.projects) throw new HiringError(400, 'La analítica no existe o está inactiva')
+      if (input.jobProfileId !== null && !valid.recordset[0]?.profiles) {
+        throw new HiringError(400, 'El perfil de puesto no existe o está inactivo')
+      }
 
       const inserted = await pool
         .request()
         .input('requestedBy', sql.Int, actor.employeeId)
+        .input('jobProfileId', sql.Int, input.jobProfileId)
         .input('jobTitle', sql.NVarChar(100), input.jobTitle)
         .input('departmentId', sql.Int, input.departmentId)
         .input('projectId', sql.Int, input.projectId)
@@ -386,10 +420,10 @@ export function createHiringService(options: HiringServiceOptions) {
         .input('experience', sql.NVarChar(500), input.experience)
         .input('technicalKnowledge', sql.NVarChar(1000), input.technicalKnowledge)
         .query<{ id: number }>(`
-          INSERT INTO hiring_requests (requested_by, job_title, department_id, project_id, positions, reason,
+          INSERT INTO hiring_requests (requested_by, job_profile_id, job_title, department_id, project_id, positions, reason,
             contract_type, start_date, education, experience, technical_knowledge)
           OUTPUT INSERTED.id
-          VALUES (@requestedBy, @jobTitle, @departmentId, @projectId, @positions, @reason,
+          VALUES (@requestedBy, @jobProfileId, @jobTitle, @departmentId, @projectId, @positions, @reason,
             @contractType, @startDate, @education, @experience, @technicalKnowledge)`)
       const id = inserted.recordset[0]?.id
       if (id === undefined) throw new Error('No se pudo crear la solicitud de contratación')

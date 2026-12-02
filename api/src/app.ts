@@ -19,6 +19,8 @@ import { createTeamService } from './timesheet/team.js'
 import { syncRouter } from './sync/routes.js'
 import { hiringRouter } from './hiring/routes.js'
 import { createHiringService } from './hiring/service.js'
+import { jobProfilesRouter } from './profiles/routes.js'
+import { createJobProfileService } from './profiles/service.js'
 import { terminationsRouter } from './terminations/routes.js'
 import { createTerminationService } from './terminations/service.js'
 
@@ -129,6 +131,7 @@ export function createApp(options: AppOptions = {}): Express {
       ),
     )
     app.use('/api/hiring', hiringRouter(config.db, createHiringService({ db: config.db, approvals })))
+    app.use('/api/job-profiles', jobProfilesRouter(createJobProfileService(config.db)))
     app.use('/api/terminations', terminationsRouter(config.db, createTerminationService({ db: config.db, approvals })))
     app.use('/api/approvals', approvalsRouter(config, config.db, approvals))
   }

@@ -17,6 +17,7 @@ export const MIN_NOTICE_DAYS = 14
 export const MAX_POSITIONS = 50
 
 export interface HiringInput {
+  jobProfileId: number | null
   jobTitle: string
   departmentId: number
   projectId: number
@@ -69,6 +70,11 @@ const positiveId = (value: unknown): value is number => typeof value === 'number
 
 export function parseHiring(body: unknown): HiringInput {
   const data = objectOf(body)
+  let jobProfileId: number | null = null
+  if (data.jobProfileId !== undefined && data.jobProfileId !== null && data.jobProfileId !== '') {
+    if (!positiveId(data.jobProfileId)) throw new HiringError(400, 'El perfil de puesto no es válido')
+    jobProfileId = data.jobProfileId
+  }
   const jobTitle = requiredText(data.jobTitle, 'Indica el puesto', 100)
   if (!positiveId(data.departmentId)) throw new HiringError(400, 'Elige el departamento')
   if (!positiveId(data.projectId)) throw new HiringError(400, 'Elige la analítica')
@@ -84,6 +90,7 @@ export function parseHiring(body: unknown): HiringInput {
   }
   if (!isValidDate(data.startDate)) throw new HiringError(400, 'La fecha de ingreso no es válida')
   return {
+    jobProfileId,
     jobTitle,
     departmentId: data.departmentId,
     projectId: data.projectId,
