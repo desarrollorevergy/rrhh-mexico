@@ -54,7 +54,11 @@ export function HomePage() {
           const available = isModuleAvailable(module, user)
           return (
             <li key={module.num}>
-              {available ? (
+              {available && module.external ? (
+                <a href={module.path} title={`Abrir ${module.title}`} className={CARD_CLASS}>
+                  <ModuleCardContent module={module} available />
+                </a>
+              ) : available ? (
                 <Link to={module.path} title={`Abrir módulo ${module.title}`} className={CARD_CLASS}>
                   <ModuleCardContent module={module} available />
                 </Link>

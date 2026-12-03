@@ -21,16 +21,20 @@ import { CARD, ProgressTimeline, Row, Section, StageBadge } from './parts.tsx'
 
 const TEXTAREA = `${INPUT} h-auto py-2`
 
-function Score({ value }: { value: number }) {
+/** Fila de la encuesta: a diferencia de `Row`, la etiqueta larga («Cumplimiento de normas de seguridad») baja de línea y la puntuación no se mueve. */
+function ScoreRow({ label, value }: { label: string; value: number }) {
   return (
-    <span className="flex items-center gap-2">
-      <span className="flex gap-1" aria-hidden="true">
-        {[1, 2, 3, 4, 5].map((n) => (
-          <span key={n} className={`size-3 rounded-full ${n <= value ? 'bg-brand-blue' : 'bg-border'}`} />
-        ))}
-      </span>
-      <span className="w-8 text-right">{value}/5</span>
-    </span>
+    <div className="flex items-center justify-between gap-4 border-b border-border py-2.5 last:border-0">
+      <dt className="min-w-0 text-sm text-muted">{label}</dt>
+      <dd className="flex shrink-0 items-center gap-2 text-sm font-medium">
+        <span className="flex gap-1" aria-hidden="true">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <span key={n} className={`size-3 rounded-full ${n <= value ? 'bg-brand-blue' : 'bg-border'}`} />
+          ))}
+        </span>
+        <span className="w-8 text-right">{value}/5</span>
+      </dd>
+    </div>
   )
 }
 
@@ -229,7 +233,7 @@ function FullDetail({ item, run, busy }: { item: Termination; run: Run; busy: bo
       )}
       {item.cancelledAt && (
         <p className="rounded-xl bg-gray-200 px-4 py-3 text-sm font-medium text-gray-700">
-          Cancelada por {item.cancelledByName}, {formatMoment(item.cancelledAt)}.
+          Cancelada por {item.cancelledByName}, {formatMoment(item.cancelledAt)}
         </p>
       )}
 
@@ -244,7 +248,7 @@ function FullDetail({ item, run, busy }: { item: Termination; run: Run; busy: bo
 
           <Section title="Encuesta de salida">
             {SURVEY_CRITERIA.map((criterion) => (
-              <Row key={criterion.key} label={criterion.label} value={<Score value={item.survey[criterion.key]} />} />
+              <ScoreRow key={criterion.key} label={criterion.label} value={item.survey[criterion.key]} />
             ))}
           </Section>
 
@@ -361,7 +365,8 @@ function ItDetail({ task, run, busy }: { task: ItTask; run: Run; busy: boolean }
         <SideCard title="Acciones">
           {task.itDoneAt ? (
             <p className="text-sm text-muted">
-              Atendida por {task.itDoneByName}, {formatMoment(task.itDoneAt)}.
+              {/* Sin punto final: la hora ya termina en «a.m.» / «p.m.». */}
+              Atendida por {task.itDoneByName}, {formatMoment(task.itDoneAt)}
             </p>
           ) : (
             <div className="flex flex-col gap-3">

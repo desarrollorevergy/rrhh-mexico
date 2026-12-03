@@ -8,6 +8,8 @@ import { createAdminRepository } from './admin/repository.js'
 import { adminRouter } from './admin/routes.js'
 import { approvalsRouter } from './approvals/routes.js'
 import { createApprovalService } from './approvals/service.js'
+import { complaintsRouter, publicComplaintsRouter } from './complaints/routes.js'
+import { createComplaintService } from './complaints/service.js'
 import { DEV_USERS, devIsSupervisor } from './auth/devUsers.js'
 import { authenticate, devAuth, getAuth, type SupervisorLookup } from './auth/middleware.js'
 import { loadConfig, type AppConfig } from './config/env.js'
@@ -65,6 +67,12 @@ export function createApp(options: AppOptions = {}): Express {
   // Va antes de la autenticación de usuarios y se protege con SYNC_SECRET.
   if (config.db && config.syncSecret) {
     app.use('/api/sync', syncRouter(config.db, config.syncSecret))
+  }
+
+  // Buzón de Quejas: el envío y la consulta por folio son públicos y 100 % anónimos (sin login).
+  const complaints = config.db ? createComplaintService({ db: config.db }) : undefined
+  if (complaints) {
+    app.use('/api/public/complaints', publicComplaintsRouter(complaints))
   }
 
   // Solo en local: usuario simulado y lista de usuarios de prueba para el selector.
@@ -133,6 +141,7 @@ export function createApp(options: AppOptions = {}): Express {
     app.use('/api/hiring', hiringRouter(config.db, createHiringService({ db: config.db, approvals })))
     app.use('/api/job-profiles', jobProfilesRouter(createJobProfileService(config.db)))
     app.use('/api/terminations', terminationsRouter(config.db, createTerminationService({ db: config.db, approvals })))
+    if (complaints) app.use('/api/complaints', complaintsRouter(complaints))
     app.use('/api/approvals', approvalsRouter(config, config.db, approvals))
   }
 

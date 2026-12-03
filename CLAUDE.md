@@ -24,7 +24,7 @@ Portal web de Recursos Humanos para Revergy México. Sustituye a una Power App c
 | 01 | Parte de Horas | Fichaje diario, validación semanal por supervisor, aprobado pasa a RRHH para nómina |
 | 02 | Contratación | Requisición → RRHH → Dirección → CVs → evaluación (MS Forms) → contratación |
 | 03 | Solicitudes de Baja | Despido requiere Dirección; validación de adeudos (Controlling y Almacén); aviso a IT |
-| 04 | Recepción de CVs | Banco de talentos; entrada por portal público y por correo |
+| 04 | ATS | Solo redirige a la aplicación externa https://ats.revergy-group.com/ (decisión del usuario, 2026-12-03); antes era «Recepción de CVs» y no se construye aquí |
 | 05 | Onboarding | Materiales por puesto, confirmación de revisión, % de avance |
 | 06 | Recibos de Nómina | RRHH sube ZIP; se envía cada PDF por correo según nº empleado o RFC |
 | 07 | Ficha de Empleado | Expediente; solo RRHH edita; el colaborador ve la suya en solo lectura |
@@ -279,8 +279,8 @@ Núm. de empleado, nombre, analítica, puesto, estatus, alta IMSS Revergy, baja 
 2. Lista — **hecha en código**: `/empleados`, tabla con lo esencial; cada renglón abre el expediente.
 3. Expediente — **hecha en código**: `/empleados/:id`, por secciones, en solo lectura.
 4. Formulario — **hecha en código**: `/empleados/nuevo` y `/empleados/:id/editar`, en página completa.
-5. «Mi ficha» y vistas por rol — **hecha en código el 2026-11-17**: pestañas en `/empleados` según el rol (`?vista=`): «Mi ficha» para todos (`GET /api/employees/me`), «Empleados» para RRHH y Dirección, «Mi equipo» para el responsable y «Festivos» para RRHH. `GET /api/employees/:id` devuelve `access: 'full' | 'limited'` y, si es limitado, sin las claves sensibles. Falta verla en el navegador.
-6. Descargar en Excel todos los datos de los empleados activos — **hecha en código el 2026-11-17**: botón «Descargar Excel» en la pestaña Empleados (solo RRHH); `GET /api/employees/export` (`api/src/admin/export.ts`): hoja «Empleados activos», un renglón por empleado, todas las columnas del expediente con encabezado fijo, filtros y fechas como fecha. Falta probarla en el navegador.
+5. «Mi ficha» y vistas por rol — **hecha en código el 2026-11-17**: pestañas en `/empleados` según el rol (`?vista=`): «Mi ficha» para todos (`GET /api/employees/me`), «Empleados» para RRHH y Dirección, «Mi equipo» para el responsable y «Festivos» para RRHH. `GET /api/employees/:id` devuelve `access: 'full' | 'limited'` y, si es limitado, sin las claves sensibles. Probada en el navegador el 2026-12-03 con cada rol.
+6. Descargar en Excel todos los datos de los empleados activos — **hecha en código el 2026-11-17**: botón «Descargar Excel» en la pestaña Empleados (solo RRHH); `GET /api/employees/export` (`api/src/admin/export.ts`): hoja «Empleados activos», un renglón por empleado, todas las columnas del expediente con encabezado fijo, filtros y fechas como fecha. Probada el 2026-12-03 (RRHH descarga el .xlsx; Dirección recibe 403).
 
 El usuario revisó las etapas 2 a 4 en el navegador y las dio por buenas el 2026-11-17.
 
@@ -355,7 +355,7 @@ También quedan pendientes los avisos por correo (supervisor, RRHH y colaborador
 1. Solicitud y aprobaciones (RRHH → Dirección) — **hecha el 2026-11-17**, con pruebas; el usuario la revisó en el navegador y la dio por buena.
 2. Candidatos: RRHH los registra (a mano; después también desde Recepción de CVs) y el responsable elige quién pasa a evaluación — **hecha el 2026-11-17**, con pruebas; el usuario probó en el navegador agregar y aceptar candidatos.
 3. Evaluación técnica: resultado a mano con enlace a Microsoft Forms. — **hecha el 2026-11-17**, con pruebas; el usuario la revisó en el navegador.
-4. Contratación: elegir ganador, crear la ficha y cerrar la vacante al cubrir las plazas. — **hecha en código el 2026-12-01**, con pruebas; falta revisarla en el navegador.
+4. Contratación: elegir ganador, crear la ficha y cerrar la vacante al cubrir las plazas. — **hecha el 2026-12-01**, con pruebas; flujo completo probado en el navegador el 2026-12-03 (incluido el cierre automático al cubrir las plazas).
 
 ## Módulo 03 — Solicitudes de Baja (en curso desde el 2026-11-17)
 
@@ -385,7 +385,7 @@ También quedan pendientes los avisos por correo (supervisor, RRHH y colaborador
 
 ### Etapas
 
-1. a 6. Datos, responsable, Dirección, adeudos, RRHH e IT — **hechas en código el 2026-11-17**, con pruebas. Falta verlas en el navegador.
+1. a 6. Datos, responsable, Dirección, adeudos, RRHH e IT — **hechas el 2026-11-17**, con pruebas; probadas en el navegador el 2026-12-03 (despido completo hasta IT, cancelar y rechazar).
 7. Adjuntos (Azure Blob) y avisos por correo — pendientes por decisión del usuario.
 
 ## Módulo 09 — Perfiles de Puesto (hecho en código el 2026-12-01)
@@ -403,7 +403,26 @@ También quedan pendientes los avisos por correo (supervisor, RRHH y colaborador
 
 - **Datos:** migración `016_job_profiles.sql` (`job_profiles` y claves foráneas `employees.job_profile_id` y `hiring_requests.job_profile_id`).
 - **API** (`api/src/profiles/`): reglas puras en `rules.ts`, servicio en `service.ts` y rutas `/api/job-profiles` en `routes.ts`: listar catálogo, `options`, `mine`, crear, `:id`, actualizar y eliminar/desactivar.
-- **Front** (`web/src/pages/profiles/`): `/perfiles` con pestañas «Catálogo» y «Mi perfil», `/perfiles/nuevo`, `/perfiles/:id` y `/perfiles/:id/editar`, más selector e hipervínculos en Contratación y Ficha de Empleado. Falta revisarlo en el navegador.
+- **Front** (`web/src/pages/profiles/`): `/perfiles` con pestañas «Catálogo» y «Mi perfil», `/perfiles/nuevo`, `/perfiles/:id` y `/perfiles/:id/editar`, más selector e hipervínculos en Contratación y Ficha de Empleado. Probado en el navegador el 2026-12-03 (crear, editar, asignar en la Ficha y «Mi perfil»).
+
+## Módulo 10 — Buzón de Quejas (hecho en código el 2026-12-02)
+
+### Reglas confirmadas (2026-12-02)
+
+- **Canal público sin login:** alojado en esta misma aplicación en `/buzon-anonimo` (fuera de `<AuthProvider>`, sin pedir `/api/me` ni enviar cookies de sesión con `credentials: 'omit'`), además de enlazarse desde la tarjeta 10 del portal (`/buzon`).
+- **Anonimato estricto (LFPDPPP):** ni la base de datos ni la API guardan ni registran usuario, correo, cabeceras de sesión ni dirección IP. El limitador contra ráfagas en memoria guarda solo instantes globales.
+- **Datos del formulario:** 4 tipos (`queja`, `sugerencia`, `denuncia_etica`, `denuncia_seguridad`), departamento relacionado opcional («General / Sin especificar» o catálogo activo) y descripción detallada (10 a 4000 caracteres). Adjuntar archivos de evidencia queda pendiente hasta contar con Azure Blob Storage.
+- **Folio aleatorio y consulta anónima:** al enviar se genera un código criptográfico no secuencial ni ambiguo (`BQ-XXXX-XXXX`, >1 billón de combinaciones). Con ese folio se puede consultar en `/buzon-anonimo` el estatus y la respuesta/solución oficial, **sin** volver a exponer la descripción original ni nombres internos.
+- **Bandeja privada y estatus:** nace como `pendiente` y pasa a `en_investigacion`, `atendido` o `archivado`. Marcar `atendido` exige redactar la solución dada al caso.
+- **Permisos estrictos:** la bandeja privada (`/api/complaints` y `/buzon`) solo la ven **RRHH** y **Comité de Ética** (`canAccessComplaintsInbox`, sin usar `requireRole` ni `hasRole`). El **Administrador** directo recibe `403` y solo entra si activa «Ver como RRHH» o «Ver como Comité de Ética».
+
+### Cómo está implementado
+
+- **Datos:** migración `017_complaints_box.sql` (`complaint_reports` sin columnas de remitente/IP, y `complaint_actions` para el historial de atención de RRHH / Ética).
+- **API** (`api/src/complaints/`): reglas puras en `rules.ts`, servicio en `service.ts` y dos routers en `routes.ts`: `publicComplaintsRouter` montado en `/api/public/complaints` **antes** de `devAuth` y `authenticate`, y `complaintsRouter` montado en `/api/complaints` detrás de `authenticate`.
+- **Front** (`web/src/pages/complaints/`): `PublicComplaintsPage.tsx` (`/buzon-anonimo`, enviar y consultar folio), `ComplaintsPage.tsx` (`/buzon`) y `ComplaintDetailPage.tsx` (`/buzon/:id`). Probado en el navegador el 2026-12-03 (envío y consulta anónimos, bandeja de Ética y RRHH, administrador fuera salvo con «Ver como»).
+- **Despliegue en Azure (Easy Auth):** al publicar en `main`, excluir en App Service las rutas públicas del buzón (junto con `/api/sync/fichajes`, `/assets/*` y archivos públicos necesarios para cargar `/buzon-anonimo` sin redirección 302):
+  `az webapp auth update --resource-group rrhh-mexico_group --name rrhh-mexico --excluded-paths '["/api/sync/fichajes","/buzon-anonimo","/api/public/complaints*","/assets/*","/favicon.png","/manifest.webmanifest","/icons/*"]'`
 
 ## Dudas pendientes (no decidir sin confirmar)
 
@@ -426,4 +445,4 @@ Se manejan datos personales (CURP, RFC, NSS, salario, incapacidades). Aplica la 
 - Base de datos **Azure SQL**, no listas de SharePoint ni Supabase. Se valoró PostgreSQL el 2026-11-12 y se mantuvo SQL Server.
 - En local, SQL Server **instalado en Windows**, no en Docker (Docker Desktop no se instaló).
 - Front con framework (React) por la complejidad: 10 módulos y vistas por rol.
-- Las partes públicas (buzón anónimo, portal de postulantes) irán separadas de la app principal; se decidirá cómo al llegar a esos módulos.
+- Las partes públicas sin login (como `/buzon-anonimo` y `/api/public/complaints*`) se alojan en la misma app fuera de `<AuthProvider>` y excluidas de Easy Auth en App Service (confirmado el 2026-12-02).

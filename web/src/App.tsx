@@ -10,6 +10,9 @@ const AbsencesLayout = lazy(() => import('./pages/absences/AbsencesLayout.tsx'))
 const AbsenceReviewPage = lazy(() => import('./pages/absences/ReviewPage.tsx'))
 const AbsenceBalancesPage = lazy(() => import('./pages/absences/BalancesPage.tsx'))
 const AbsencesPage = lazy(() => import('./pages/absences/AbsencesPage.tsx'))
+const ComplaintsPage = lazy(() => import('./pages/complaints/ComplaintsPage.tsx'))
+const ComplaintDetailPage = lazy(() => import('./pages/complaints/ComplaintDetailPage.tsx'))
+const PublicComplaintsPage = lazy(() => import('./pages/complaints/PublicComplaintsPage.tsx'))
 const EmployeeFilePage = lazy(() => import('./pages/admin/EmployeeFilePage.tsx'))
 const EmployeeFormPage = lazy(() => import('./pages/admin/EmployeeFormPage.tsx'))
 const AdminPage = lazy(() => import('./pages/admin/AdminPage.tsx'))
@@ -39,147 +42,180 @@ const PayrollPage = lazy(() => import('./pages/timesheet/payroll/PayrollPage.tsx
 // Página de prueba del motor de aprobaciones: solo existe en desarrollo.
 const ApprovalsDemoPage = import.meta.env.DEV ? lazy(() => import('./pages/dev/ApprovalsDemoPage.tsx')) : null
 
-function App() {
+function AuthenticatedApp() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route element={<AppShell />}>
-            <Route index element={<HomePage />} />
-            <Route
-              path="parte-horas"
-              element={
-                <Suspense fallback={null}>
-                  <TimesheetLayout />
-                </Suspense>
-              }
-            >
-              <Route index element={<TimesheetPage />} />
-              <Route path="semana" element={<WeekPage />} />
-              <Route path="equipo" element={<TeamPage />} />
-              <Route path="nomina" element={<PayrollPage />} />
-            </Route>
-            <Route
-              path="vacaciones"
-              element={
-                <Suspense fallback={null}>
-                  <AbsencesLayout />
-                </Suspense>
-              }
-            >
-              <Route index element={<AbsencesPage />} />
-              <Route path="solicitudes" element={<AbsenceReviewPage />} />
-              <Route path="saldos" element={<AbsenceBalancesPage />} />
-            </Route>
-            <Route
-              path="contratacion"
-              element={
-                <Suspense fallback={null}>
-                  <HiringLayout />
-                </Suspense>
-              }
-            >
-              <Route path="mias" element={<HiringMinePage />} />
-              <Route path="nueva" element={<HiringNewPage />} />
-              <Route path="revision" element={<HiringReviewPage />} />
-              <Route path=":id" element={<HiringDetailPage />} />
-              <Route path=":id/candidatos/nuevo" element={<HiringAddCandidatePage />} />
-              <Route path=":id/candidatos/:linkId" element={<HiringCandidatePage />} />
-            </Route>
-            <Route
-              path="bajas"
-              element={
-                <Suspense fallback={null}>
-                  <TerminationsLayout />
-                </Suspense>
-              }
-            >
-              <Route path="mias" element={<TerminationsMinePage />} />
-              <Route path="nueva" element={<TerminationsNewPage />} />
-              <Route path="revision" element={<TerminationsReviewPage />} />
-              <Route path="adeudos" element={<TerminationsDebtsPage />} />
-              <Route path="it" element={<TerminationsItPage />} />
-              <Route path=":id" element={<TerminationsDetailPage />} />
-            </Route>
-            <Route
-              path="empleados"
-              element={
-                <Suspense fallback={null}>
-                  <AdminPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path="empleados/nuevo"
-              element={
-                <Suspense fallback={null}>
-                  <EmployeeFormPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path="empleados/:id"
-              element={
-                <Suspense fallback={null}>
-                  <EmployeeFilePage />
-                </Suspense>
-              }
-            />
-            <Route
-              path="empleados/:id/editar"
-              element={
-                <Suspense fallback={null}>
-                  <EmployeeFormPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path="perfiles"
-              element={
-                <Suspense fallback={null}>
-                  <ProfilesPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path="perfiles/nuevo"
-              element={
-                <Suspense fallback={null}>
-                  <ProfileFormPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path="perfiles/:id"
-              element={
-                <Suspense fallback={null}>
-                  <ProfileDetailPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path="perfiles/:id/editar"
-              element={
-                <Suspense fallback={null}>
-                  <ProfileFormPage />
-                </Suspense>
-              }
-            />
-            {ApprovalsDemoPage && (
-              <Route
-                path="dev/aprobaciones"
-                element={
-                  <Suspense fallback={null}>
-                    <ApprovalsDemoPage />
-                  </Suspense>
-                }
-              />
-            )}
-            <Route path="*" element={<NotFoundPage />} />
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route index element={<HomePage />} />
+          <Route
+            path="parte-horas"
+            element={
+              <Suspense fallback={null}>
+                <TimesheetLayout />
+              </Suspense>
+            }
+          >
+            <Route index element={<TimesheetPage />} />
+            <Route path="semana" element={<WeekPage />} />
+            <Route path="equipo" element={<TeamPage />} />
+            <Route path="nomina" element={<PayrollPage />} />
           </Route>
-        </Routes>
-      </BrowserRouter>
+          <Route
+            path="vacaciones"
+            element={
+              <Suspense fallback={null}>
+                <AbsencesLayout />
+              </Suspense>
+            }
+          >
+            <Route index element={<AbsencesPage />} />
+            <Route path="solicitudes" element={<AbsenceReviewPage />} />
+            <Route path="saldos" element={<AbsenceBalancesPage />} />
+          </Route>
+          <Route
+            path="contratacion"
+            element={
+              <Suspense fallback={null}>
+                <HiringLayout />
+              </Suspense>
+            }
+          >
+            <Route path="mias" element={<HiringMinePage />} />
+            <Route path="nueva" element={<HiringNewPage />} />
+            <Route path="revision" element={<HiringReviewPage />} />
+            <Route path=":id" element={<HiringDetailPage />} />
+            <Route path=":id/candidatos/nuevo" element={<HiringAddCandidatePage />} />
+            <Route path=":id/candidatos/:linkId" element={<HiringCandidatePage />} />
+          </Route>
+          <Route
+            path="bajas"
+            element={
+              <Suspense fallback={null}>
+                <TerminationsLayout />
+              </Suspense>
+            }
+          >
+            <Route path="mias" element={<TerminationsMinePage />} />
+            <Route path="nueva" element={<TerminationsNewPage />} />
+            <Route path="revision" element={<TerminationsReviewPage />} />
+            <Route path="adeudos" element={<TerminationsDebtsPage />} />
+            <Route path="it" element={<TerminationsItPage />} />
+            <Route path=":id" element={<TerminationsDetailPage />} />
+          </Route>
+          <Route
+            path="empleados"
+            element={
+              <Suspense fallback={null}>
+                <AdminPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="empleados/nuevo"
+            element={
+              <Suspense fallback={null}>
+                <EmployeeFormPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="empleados/:id"
+            element={
+              <Suspense fallback={null}>
+                <EmployeeFilePage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="empleados/:id/editar"
+            element={
+              <Suspense fallback={null}>
+                <EmployeeFormPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="perfiles"
+            element={
+              <Suspense fallback={null}>
+                <ProfilesPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="perfiles/nuevo"
+            element={
+              <Suspense fallback={null}>
+                <ProfileFormPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="perfiles/:id"
+            element={
+              <Suspense fallback={null}>
+                <ProfileDetailPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="perfiles/:id/editar"
+            element={
+              <Suspense fallback={null}>
+                <ProfileFormPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="buzon"
+            element={
+              <Suspense fallback={null}>
+                <ComplaintsPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="buzon/:id"
+            element={
+              <Suspense fallback={null}>
+                <ComplaintDetailPage />
+              </Suspense>
+            }
+          />
+          {ApprovalsDemoPage && (
+            <Route
+              path="dev/aprobaciones"
+              element={
+                <Suspense fallback={null}>
+                  <ApprovalsDemoPage />
+                </Suspense>
+              }
+            />
+          )}
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
     </AuthProvider>
+  )
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        {/* Pública y sin sesión: no pasa por AuthProvider ni consulta /api/me. */}
+        <Route
+          path="buzon-anonimo"
+          element={
+            <Suspense fallback={<div className="h-dvh bg-bg" aria-busy="true" />}>
+              <PublicComplaintsPage />
+            </Suspense>
+          }
+        />
+        <Route path="*" element={<AuthenticatedApp />} />
+      </Routes>
+    </BrowserRouter>
   )
 }
 

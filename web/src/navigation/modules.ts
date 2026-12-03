@@ -18,8 +18,10 @@ export interface AppModule {
   title: string
   description: string
   icon: LucideIcon
-  /** Ruta del módulo dentro de la app. */
+  /** Ruta del módulo dentro de la app, o URL completa si `external`. */
   path: string
+  /** true = aplicación externa: la tarjeta redirige a `path` y no depende de nuestra base de datos. */
+  external?: boolean
   /** false = aún no construido: la tarjeta avisa «próximamente» y no navega. */
   available: boolean
   /** Roles para los que el módulo ya está disponible aunque `available` sea false. */
@@ -28,6 +30,7 @@ export interface AppModule {
 
 /** ¿Puede entrar ya este usuario al módulo? La API vuelve a comprobarlo. */
 export function isModuleAvailable(module: AppModule, user: { roles: Role[]; hasDatabase: boolean }): boolean {
+  if (module.external) return module.available
   // Sin base de datos en el servidor ningún módulo puede funcionar todavía.
   if (!user.hasDatabase) return false
   return module.available || (module.availableFor !== undefined && hasRole(user.roles, ...module.availableFor))
@@ -65,11 +68,13 @@ export const MODULES: AppModule[] = [
   },
   {
     num: '04',
-    title: 'Recepción de CVs',
-    description: 'Currículos centralizados y vinculados a las vacantes activas.',
+    title: 'ATS',
+    description: 'Sistema de seguimiento de candidatos de Revergy.',
     icon: FileText,
-    path: '/cvs',
-    available: false,
+    // Aplicación externa: la tarjeta solo redirige allí (decisión del usuario, 2026-12-03).
+    path: 'https://ats.revergy-group.com/',
+    external: true,
+    available: true,
   },
   {
     num: '05',
@@ -118,6 +123,6 @@ export const MODULES: AppModule[] = [
     description: 'Canal confidencial y anónimo para quejas y sugerencias.',
     icon: MessageSquare,
     path: '/buzon',
-    available: false,
+    available: true,
   },
 ]
