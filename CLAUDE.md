@@ -63,6 +63,7 @@ GitHub Actions despliega en producción en cada push a `main`. El detalle (paque
 - **Tablas actuales:** `departments`, `employees` (con `supervisor_id` y, desde la migración 010, el expediente completo con datos sensibles: RFC, NSS, CURP, domicilio, tipo de sangre), `projects` (analíticas), `holidays`, las del motor de aprobaciones, las del Parte de Horas y las de ausencias.
 - **Varias sentencias que dependen unas de otras en una migración:** SQL Server compila el script entero antes de ejecutarlo, así que un índice o un `UPDATE` sobre una columna añadida en el mismo script falla. Como no se puede usar `GO`, esas sentencias van dentro de `EXEC('...')` (ver `010_employee_file.sql`).
 - **Datos de prueba:** `api/src/db/seed.ts` crea un empleado por cada usuario de prueba de `devUsers.ts`, con fecha de ingreso ficticia. El administrador de prueba tiene ficha completa (ingreso y supervisor: «Supervisor de Prueba») para poder probar los módulos entrando como administrador. «Colaborador Completo de Prueba» (`dev-colaborador-completo`, PRUEBA-010) tiene el expediente entero relleno con datos inventados (campo `file` en `devUsers.ts`), para probar Ficha, Vacaciones y Bajas sin tocar al «Colaborador de Prueba»; el seed lo rellena solo la primera vez (si no tiene RFC). No se ejecuta sin `DEV_AUTH=true`.
+- **Datos de demostración (2026-12-03, solo local):** `npm run db:seed-demo --prefix api` (`api/src/db/seedDemo.ts`) **vacía** los datos de movimiento de la base local (fichajes, solicitudes, vacantes, bajas, buzón, perfiles, materiales y empleados que no sean los usuarios de prueba) y crea una demostración completa con personas ficticias: 7 departamentos, ~30 empleados con expediente, 3 responsables, perfiles, vacantes y bajas en cada etapa, 4 semanas de partes de horas (aprobadas, pendientes, rechazadas y corregidas), ausencias en cada estado, buzón y materiales de onboarding. Los usuarios de prueba conservan su nombre por rol (decisión del usuario). Los flujos pasan por los servicios reales con un reloj simulado y las fechas son relativas al día en que se ejecuta. En local se niega a correr sin `DEV_AUTH=true` o contra Azure SQL. **Producción (decisión del usuario, 2026-12-03):** se carga también allí como demostración para que todos la prueben (todos están en el grupo de administradores y usan «Ver como»), aceptando perder los datos reales; la vía elegida es un **script SQL** que se pega en el editor de consultas de Azure: `npm run db:seed-demo --prefix api` y luego `npm run db:export-demo --prefix api` generan `db/demo/demo-produccion.sql` (ignorado por git; `api/src/db/exportDemoSql.ts`). En una transacción borra empleados, fichajes, solicitudes, vacantes, bajas, buzón, perfiles, materiales y departamentos e inserta la demo con los mismos id; las analíticas se enlazan por código y los festivos se añaden si faltan; no deja jornadas abiertas. Necesita la base con todas las migraciones (fusionar `dev` en `main` antes). Alternativa por terminal: `npm run db:seed-demo:prod --prefix api -- --confirmar=rrhh` (variables `DB_*` de la terminal). La copia en vivo de Supabase, si sigue activa, irá metiendo fichajes reales.
 - **Enlace usuario ↔ empleado:** por **correo** (confirmado el 2026-11-13). La columna `entra_object_id` queda reservada, sin uso.
 - **Sin base de datos configurada** (`DB_SERVER` vacío, como hoy en Azure) la API arranca igual y nadie es Supervisor.
 - **Pruebas:** las de base de datos corren contra la base local y se omiten donde no hay `DB_SERVER` (GitHub Actions).
@@ -84,7 +85,7 @@ GitHub Actions despliega en producción en cada push a `main`. El detalle (paque
 - **Ficha automática (2026-11-13):** quien entra al Parte de Horas sin ficha recibe una básica en ese momento (`ensureEmployee` en `api/src/db/employees.ts`): nombre y correo de su cuenta, número provisional `AUTO-<id>`, sin supervisor ni departamento. Puede fichar enseguida, pero **sus semanas no las puede validar nadie salvo el administrador** hasta que RRHH le asigne supervisor. Una ficha dada de baja no se reactiva sola. Cualquier cuenta M365 del inquilino que entre al módulo genera ficha.
 - **Supervisor "por datos":** sale de la tabla `employees` (`api/src/db/employees.ts`): lo es quien tiene empleados activos con su `supervisor_id`. En producción nadie lo es hasta que exista la base de datos en Azure.
 - **Roles en producción:** los grupos de Entra ID están creados y funcionando (confirmado por el usuario el 2026-11-13), con la base de datos conectada desde ese día.
-- **Pendiente:** el menú de módulos aún no se filtra por rol.
+- **Inicio por rol (2026-12-03):** cada rol ve solo las tarjetas que puede usar (`roles` en `web/src/navigation/modules.ts`; sin `roles`, todos). Colaborador: 01, 07, 08, 09 y 10; el responsable, además, 02 y 03; Dirección, 02 y 03; Controlling, Almacén e IT, 03; RRHH y el administrador, todas. El ATS (04) y Nómina (06, aún «Próximamente») solo los ven RRHH y el administrador. Con «Ver como», el administrador ve lo del rol elegido.
 
 ### Roles
 
@@ -124,6 +125,7 @@ Entra a todos los módulos y **actúa**: hace lo mismo que RRHH y que el supervi
 - Los colores se definen como variables CSS (tokens) en un único lugar.
 - **Solicitudes y fichas (regla del usuario, 2026-11-17):** la información de una solicitud o un registro **no se muestra entera en una tarjeta de lista**. Patrón: **lista compacta** (lo esencial, estado y seguimiento por pasos) → **página de detalle** con toda la información por secciones, el seguimiento (quién, cuándo, qué dijo) y las **acciones** de quien consulta. Referencias: Ficha de Empleado (`/empleados/:id`) y Bajas (`/bajas/:id`). Aplicarlo en los módulos nuevos. Vacaciones y la supervisión del Parte de Horas se quedan como están por decisión del usuario (2026-11-17); se mejorarán más adelante.
 - Carcasa común: cabecera y área de contenido. **Sin menú lateral**: el menú es la pantalla de inicio «Módulos de la Plataforma», una rejilla de tarjetas igual a la pantalla `homeModulos` de la Power App (1/2/3 columnas según el ancho). El logo de la cabecera vuelve al inicio. Los módulos se declaran en `web/src/navigation/modules.ts`; los no construidos se muestran como «Próximamente».
+- **Selección de sede (2026-12-03):** al entrar, el inicio muestra primero «Selecciona tu sede» (España, México, Chile, Colombia; `web/src/pages/SitePickerPage.tsx` y `web/src/site/sites.tsx`). Al elegir una aparece el panel con el título «Recursos Humanos <sede>» y el enlace «Cambiar sede». La sede se guarda en `sessionStorage` (al volver a abrir la app se elige de nuevo). **Por ahora todas las sedes muestran lo mismo** y la API no la recibe; más adelante algunas herramientas tendrán lógica distinta por sede (reglas aún sin plantear: no inventarlas).
 
 ## Motor de aprobaciones (genérico)
 
@@ -404,6 +406,32 @@ También quedan pendientes los avisos por correo (supervisor, RRHH y colaborador
 - **Datos:** migración `016_job_profiles.sql` (`job_profiles` y claves foráneas `employees.job_profile_id` y `hiring_requests.job_profile_id`).
 - **API** (`api/src/profiles/`): reglas puras en `rules.ts`, servicio en `service.ts` y rutas `/api/job-profiles` en `routes.ts`: listar catálogo, `options`, `mine`, crear, `:id`, actualizar y eliminar/desactivar.
 - **Front** (`web/src/pages/profiles/`): `/perfiles` con pestañas «Catálogo» y «Mi perfil», `/perfiles/nuevo`, `/perfiles/:id` y `/perfiles/:id/editar`, más selector e hipervínculos en Contratación y Ficha de Empleado. Probado en el navegador el 2026-12-03 (crear, editar, asignar en la Ficha y «Mi perfil»).
+
+## Módulo 05 — Onboarding (en curso desde el 2026-12-03)
+
+### Reglas confirmadas (2026-12-03)
+
+- **Materiales:** enlaces y archivos. Por ahora **solo enlaces** (`https://`); los archivos llegarán con Azure Blob Storage.
+- **Asignación de materiales:** **generales** (para todos) y **por perfil de puesto** (catálogo del módulo 09). Los da de alta **RRHH**.
+- **Revisión:** el **colaborador** ve su onboarding, abre cada material y lo marca «Revisado». El avance (%) lo consulta **solo RRHH**.
+- **Asignación del onboarding:** automática al contratar desde una vacante y también **a mano** por RRHH.
+- **Reglas propuestas y aceptadas por el usuario:** al asignar se copian los materiales vigentes (generales + del perfil del empleado) y los cambios posteriores del catálogo no alteran los onboardings ya asignados; un onboarding en curso por empleado; vacante sin perfil → solo generales; sin materiales que asignar no se crea onboarding y se avisa a RRHH; «Revisado» no se desmarca; al 100 % queda «Completado» con fecha; la tarjeta 05 será para todos (quien no tenga onboarding ve un mensaje); el responsable y Dirección no ven el avance.
+- **Administrador:** actúa como RRHH, igual que en el resto de módulos (regla general del administrador; se propuso «sin permisos extra» y se corrigió por coherencia con esa regla).
+
+### Cómo está implementado
+
+- **Datos:** migración `018_onboarding_materials.sql` (`onboarding_materials`: título, descripción, enlace, `job_profile_id` NULL = general, `sort_order` dentro de su grupo, activo).
+- **API** (`api/src/onboarding/`): reglas puras en `rules.ts`, servicio en `service.ts`, rutas `/api/onboarding` en `routes.ts`: `materials` (listar, crear), `materials/options` (perfiles activos), `materials/:id` (ver, editar, borrar) y `materials/:id/move` (subir/bajar dentro del grupo). Solo RRHH.
+- **Front** (`web/src/pages/onboarding/`): `/onboarding` (catálogo agrupado: generales y por perfil, con filtros y orden) y `/onboarding/materiales/nuevo` y `/onboarding/materiales/:id` (formulario con abrir enlace y eliminar). Tarjeta 05 solo para RRHH mientras no exista «Mi onboarding».
+- **Aplicado sin confirmar expresamente:** un material puede seguir en un perfil que se desactivó, pero no se asigna a un perfil inactivo; cambiar un material de grupo lo pone al final del grupo nuevo; borrar elimina de verdad (en la etapa 2 un material ya asignado se desactivará en lugar de borrarse).
+
+### Etapas
+
+1. Catálogo de materiales (RRHH) — **hecha el 2026-12-03**, con pruebas; probada en el navegador.
+2. Asignación automática al contratar y manual por RRHH.
+3. «Mi onboarding» del colaborador (revisar materiales, % de avance).
+4. Seguimiento de RRHH (lista con % → detalle por persona).
+5. Archivos (Azure Blob Storage) — pendiente.
 
 ## Módulo 10 — Buzón de Quejas (hecho en código el 2026-12-02)
 
