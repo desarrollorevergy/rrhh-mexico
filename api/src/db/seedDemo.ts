@@ -34,7 +34,14 @@ import { seed } from './seed.js'
 //
 //   npm run db:seed-demo --prefix api
 //
-// Nunca toca producción: solo se ejecuta con DEV_AUTH=true y con una base que no sea de Azure.
+// En local exige DEV_AUTH=true y se niega a tocar Azure SQL.
+//
+// Producción (decisión del usuario, 2026-12-03: demostración para que la prueben todos; se
+// acepta perder lo que haya). BORRA los datos reales de la base de Azure. Solo con la marca
+// --produccion y --confirmar=<nombre de la base>; la conexión se toma de las variables DB_* de
+// la terminal (no lee api/.env). Antes hay que pausar la copia en vivo (quitar SYNC_SECRET).
+//
+//   npm run db:seed-demo:prod --prefix api -- --confirmar=rrhh
 
 const TZ = 'America/Mexico_City'
 /** Ciudad de México no tiene horario de verano desde 2022: UTC−6 todo el año. */
@@ -303,7 +310,10 @@ async function run(db: DbConfig): Promise<void> {
   )
   const deptId = (name: Department) => deptIds.get(name)!
   // El departamento de los usuarios de prueba deja de aparecer en los formularios.
-  await pool.request().query("UPDATE departments SET is_active = 0 WHERE name = 'Departamento de Prueba'")
+  // Solo quedan activos los de la demostración (también el de los usuarios de prueba deja de
+  // aparecer en los formularios). Se desactivan en lugar de borrarse.
+  const demoDepartments = DEPARTMENTS.map((name) => `N'${name.replace(/'/g, "''")}'`).join(', ')
+  await pool.request().query(`UPDATE departments SET is_active = 0 WHERE name NOT IN (${demoDepartments})`)
 
   // Analíticas: las del catálogo real que existan en la base.
   const projectRows = (
@@ -998,20 +1008,38 @@ async function run(db: DbConfig): Promise<void> {
   clock.now = new Date()
 }
 
-// Ejecución directa: npm run db:seed-demo
+// Ejecución directa: npm run db:seed-demo (local) o npm run db:seed-demo:prod (Azure).
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const production = process.argv.includes('--produccion')
+  const confirmed = process.argv.find((arg) => arg.startsWith('--confirmar='))?.slice('--confirmar='.length)
   const config = loadConfig()
-  if (!config.devAuth) {
-    console.error('La demostración solo se carga en local (DEV_AUTH=true).')
-    process.exit(1)
-  }
   if (!config.db) {
-    console.error('No hay base de datos configurada (falta DB_SERVER en api/.env).')
+    console.error('No hay base de datos configurada (faltan las variables DB_SERVER, DB_NAME, DB_USER y DB_PASSWORD).')
     process.exit(1)
   }
-  if (/database\.windows\.net$/i.test(config.db.server)) {
-    console.error('La demostración nunca se carga en Azure SQL.')
-    process.exit(1)
+  const isAzure = /database\.windows\.net$/i.test(config.db.server)
+  if (production) {
+    if (!isAzure) {
+      console.error('--produccion es solo para la base de Azure SQL.')
+      process.exit(1)
+    }
+    if (confirmed !== config.db.database) {
+      console.error(
+        `Esto BORRA todos los datos de ${config.db.server}/${config.db.database}. ` +
+          `Para confirmarlo añade --confirmar=${config.db.database}`,
+      )
+      process.exit(1)
+    }
+    console.log(`Cargando la demostración en PRODUCCIÓN: ${config.db.server}/${config.db.database}`)
+  } else {
+    if (!config.devAuth) {
+      console.error('En local la demostración exige DEV_AUTH=true.')
+      process.exit(1)
+    }
+    if (isAzure) {
+      console.error('Para Azure SQL usa npm run db:seed-demo:prod (con --confirmar=<base>).')
+      process.exit(1)
+    }
   }
   try {
     await run(config.db)

@@ -28,6 +28,11 @@
   --accent-soft-strong: rgb(69 96 153 / 0.12);
 
   --gradient-brand: linear-gradient(135deg, var(--color-brand-green) 0%, var(--color-brand-blue) 100%);
+
+  /* Tonos verdes de marca (selección de sede). El verde de marca no da contraste para texto: se oscurece. */
+  --green-ink: #3d7a3d;
+  --green-soft: rgb(113 169 113 / 0.1);
+  --green-soft-strong: rgb(113 169 113 / 0.2);
 }
 
 /* Modo oscuro */
@@ -44,6 +49,10 @@
   --accent: #8fa9dc;
   --accent-soft: rgb(143 169 220 / 0.08);
   --accent-soft-strong: rgb(143 169 220 / 0.16);
+
+  --green-ink: #9ccf9c;
+  --green-soft: rgb(113 169 113 / 0.12);
+  --green-soft-strong: rgb(113 169 113 / 0.22);
 }
 
 /* Colores semánticos expuestos a Tailwind */
@@ -58,6 +67,9 @@
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
   --color-accent-soft-strong: var(--accent-soft-strong);
+  --color-green-ink: var(--green-ink);
+  --color-green-soft: var(--green-soft);
+  --color-green-soft-strong: var(--green-soft-strong);
 }
 
 @utility bg-brand-gradient {
