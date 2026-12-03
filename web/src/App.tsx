@@ -23,6 +23,8 @@ const HiringReviewPage = lazy(() => import('./pages/hiring/ReviewPage.tsx'))
 const HiringDetailPage = lazy(() => import('./pages/hiring/DetailPage.tsx'))
 const HiringCandidatePage = lazy(() => import('./pages/hiring/CandidatePage.tsx'))
 const HiringAddCandidatePage = lazy(() => import('./pages/hiring/AddCandidatePage.tsx'))
+const OnboardingPage = lazy(() => import('./pages/onboarding/OnboardingPage.tsx'))
+const OnboardingMaterialFormPage = lazy(() => import('./pages/onboarding/MaterialFormPage.tsx'))
 const ProfilesPage = lazy(() => import('./pages/profiles/ProfilesPage.tsx'))
 const ProfileDetailPage = lazy(() => import('./pages/profiles/ProfileDetailPage.tsx'))
 const ProfileFormPage = lazy(() => import('./pages/profiles/ProfileFormPage.tsx'))
@@ -164,6 +166,30 @@ function AuthenticatedApp() {
             element={
               <Suspense fallback={null}>
                 <ProfileFormPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="onboarding"
+            element={
+              <Suspense fallback={null}>
+                <OnboardingPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="onboarding/materiales/nuevo"
+            element={
+              <Suspense fallback={null}>
+                <OnboardingMaterialFormPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="onboarding/materiales/:id"
+            element={
+              <Suspense fallback={null}>
+                <OnboardingMaterialFormPage />
               </Suspense>
             }
           />

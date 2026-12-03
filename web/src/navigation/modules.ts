@@ -24,16 +24,23 @@ export interface AppModule {
   external?: boolean
   /** false = aún no construido: la tarjeta avisa «próximamente» y no navega. */
   available: boolean
-  /** Roles para los que el módulo ya está disponible aunque `available` sea false. */
-  availableFor?: Role[]
+  /**
+   * Roles que ven la tarjeta en el inicio; sin `roles`, todos (cualquier colaborador).
+   * El administrador ve todas, salvo con «Ver como». La API vuelve a comprobar el acceso.
+   */
+  roles?: Role[]
 }
 
-/** ¿Puede entrar ya este usuario al módulo? La API vuelve a comprobarlo. */
+/** ¿Se muestra la tarjeta a este usuario? Cada rol ve solo lo que puede usar (decisión del usuario, 2026-12-03). */
+export function isModuleVisible(module: AppModule, user: { roles: Role[] }): boolean {
+  return module.roles === undefined || hasRole(user.roles, ...module.roles)
+}
+
+/** ¿Puede entrar ya este usuario al módulo? */
 export function isModuleAvailable(module: AppModule, user: { roles: Role[]; hasDatabase: boolean }): boolean {
-  if (module.external) return module.available
-  // Sin base de datos en el servidor ningún módulo puede funcionar todavía.
-  if (!user.hasDatabase) return false
-  return module.available || (module.availableFor !== undefined && hasRole(user.roles, ...module.availableFor))
+  if (!isModuleVisible(module, user) || !module.available) return false
+  // Sin base de datos en el servidor ningún módulo propio puede funcionar todavía.
+  return module.external === true || user.hasDatabase
 }
 
 // Catálogo de los 10 módulos (numeración de CLAUDE.md).
@@ -52,9 +59,9 @@ export const MODULES: AppModule[] = [
     description: 'Proceso de reclutamiento, de la requisición a la contratación.',
     icon: UserPlus,
     path: '/contratacion',
-    available: false,
+    available: true,
     // Responsables, RRHH y Dirección; el colaborador sin otro rol no tiene acceso (confirmado el 2026-11-17).
-    availableFor: ['supervisor', 'rrhh', 'direccion'],
+    roles: ['supervisor', 'rrhh', 'direccion'],
   },
   {
     num: '03',
@@ -62,9 +69,9 @@ export const MODULES: AppModule[] = [
     description: 'Desvinculación con validación de adeudos y encuesta de salida.',
     icon: LogOut,
     path: '/bajas',
-    available: false,
+    available: true,
     // El colaborador sin otro rol no tiene acceso (confirmado el 2026-11-17).
-    availableFor: ['supervisor', 'rrhh', 'direccion', 'controlling', 'almacen', 'it'],
+    roles: ['supervisor', 'rrhh', 'direccion', 'controlling', 'almacen', 'it'],
   },
   {
     num: '04',
@@ -75,6 +82,8 @@ export const MODULES: AppModule[] = [
     path: 'https://ats.revergy-group.com/',
     external: true,
     available: true,
+    // Herramienta de reclutamiento de RRHH (decisión del usuario, 2026-12-03).
+    roles: ['rrhh'],
   },
   {
     num: '05',
@@ -82,7 +91,9 @@ export const MODULES: AppModule[] = [
     description: 'Inducción digital con seguimiento de progreso.',
     icon: MapPin,
     path: '/onboarding',
-    available: false,
+    available: true,
+    // Etapa 1: solo RRHH (catálogo de materiales). Con «Mi onboarding» (etapa 3) pasará a todos.
+    roles: ['rrhh'],
   },
   {
     num: '06',
@@ -91,6 +102,8 @@ export const MODULES: AppModule[] = [
     icon: CircleDollarSign,
     path: '/nomina',
     available: false,
+    // Sin construir: solo RRHH ve que viene (decisión del usuario, 2026-12-03).
+    roles: ['rrhh'],
   },
   {
     num: '07',

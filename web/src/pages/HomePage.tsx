@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/authContext.ts'
-import { isModuleAvailable, MODULES, type AppModule } from '../navigation/modules.ts'
+import { isModuleAvailable, isModuleVisible, MODULES, type AppModule } from '../navigation/modules.ts'
 
 const CARD_CLASS =
   'flex min-h-[134px] w-full cursor-pointer items-center gap-4 rounded-[14px] border border-border bg-surface py-3.5 pr-3 pl-5 text-left shadow-sm hover:bg-accent-soft active:bg-accent-soft-strong focus-visible:outline-2 focus-visible:outline-accent min-[700px]:min-h-[120px]'
@@ -50,7 +50,7 @@ export function HomePage() {
         aria-label="Módulos de la plataforma"
         className="grid grid-cols-1 gap-4 p-2 min-[700px]:grid-cols-2 min-[1100px]:grid-cols-3"
       >
-        {MODULES.map((module) => {
+        {MODULES.filter((module) => isModuleVisible(module, user)).map((module) => {
           const available = isModuleAvailable(module, user)
           return (
             <li key={module.num}>
