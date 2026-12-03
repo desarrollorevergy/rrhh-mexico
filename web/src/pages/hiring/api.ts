@@ -10,6 +10,8 @@ export type HiringStage = 'pending_hr' | 'pending_direction' | 'authorized' | 'f
 export interface Hiring {
   id: number
   folio: string
+  jobProfileId: number | null
+  jobProfileTitle: string | null
   jobTitle: string
   departmentId: number
   departmentName: string
@@ -109,14 +111,26 @@ export interface HireCandidateInput {
   email?: string
 }
 
+export interface HiringProfileOption {
+  id: number
+  title: string
+  departmentId: number
+  departmentName: string
+  education: string
+  experience: string
+  technicalKnowledge: string
+}
+
 export interface HiringOptions {
   minDate: string
   defaultDepartmentId: number | null
   departments: { id: number; name: string }[]
   projects: { id: number; code: string; name: string | null }[]
+  jobProfiles: HiringProfileOption[]
 }
 
 export interface HiringInput {
+  jobProfileId?: number | null
   jobTitle: string
   departmentId: number
   projectId: number

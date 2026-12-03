@@ -11,6 +11,8 @@ export interface EmployeeSummary {
   fullName: string
   email: string | null
   jobTitle: string | null
+  jobProfileId: number | null
+  jobProfileTitle: string | null
   departmentId: number | null
   departmentName: string | null
   supervisorId: number | null
@@ -60,7 +62,8 @@ async function translating<T>(messages: { unique: string; foreignKey?: string },
 
 const SUMMARY_COLUMNS = `
   e.id, e.employee_number AS employeeNumber, e.full_name AS fullName, e.email,
-  e.job_title AS jobTitle, CONVERT(char(10), e.hire_date, 23) AS hireDate,
+  e.job_title AS jobTitle, e.job_profile_id AS jobProfileId, jp.title AS jobProfileTitle,
+  CONVERT(char(10), e.hire_date, 23) AS hireDate,
   e.department_id AS departmentId, d.name AS departmentName,
   e.supervisor_id AS supervisorId, s.full_name AS supervisorName,
   e.project_id AS projectId, p.code AS projectCode, p.name AS projectName, e.is_active AS isActive`
@@ -69,7 +72,8 @@ const EMPLOYEE_JOINS = `
   FROM employees AS e
   LEFT JOIN departments AS d ON d.id = e.department_id
   LEFT JOIN employees AS s ON s.id = e.supervisor_id
-  LEFT JOIN projects AS p ON p.id = e.project_id`
+  LEFT JOIN projects AS p ON p.id = e.project_id
+  LEFT JOIN job_profiles AS jp ON jp.id = e.job_profile_id`
 
 /**
  * Campos que RRHH captura: columna, propiedad y tipo. De aquí salen el INSERT, el UPDATE
@@ -80,6 +84,7 @@ const FIELDS: [column: string, key: keyof EmployeeInput, type: sql.ISqlType | ((
   ['full_name', 'fullName', sql.NVarChar(200)],
   ['email', 'email', sql.NVarChar(254)],
   ['job_title', 'jobTitle', sql.NVarChar(100)],
+  ['job_profile_id', 'jobProfileId', sql.Int],
   ['hire_date', 'hireDate', sql.Date, 'date'],
   ['imss_end_date', 'imssEndDate', sql.Date, 'date'],
   ['department_id', 'departmentId', sql.Int],
@@ -109,7 +114,7 @@ const FIELDS: [column: string, key: keyof EmployeeInput, type: sql.ISqlType | ((
 ]
 
 // Columnas del expediente que no están ya en el resumen.
-const SUMMARY_KEYS = new Set<string>(['employeeNumber', 'fullName', 'email', 'jobTitle', 'hireDate', 'departmentId', 'supervisorId', 'projectId', 'isActive'])
+const SUMMARY_KEYS = new Set<string>(['employeeNumber', 'fullName', 'email', 'jobTitle', 'jobProfileId', 'hireDate', 'departmentId', 'supervisorId', 'projectId', 'isActive'])
 const DETAIL_COLUMNS = FIELDS.filter(([, key]) => !SUMMARY_KEYS.has(key))
   .map(([column, key, , kind]) => (kind === 'date' ? `CONVERT(char(10), e.${column}, 23) AS ${key}` : `e.${column} AS ${key}`))
   .join(', ')
@@ -123,7 +128,7 @@ function bindEmployee(request: sql.Request, input: EmployeeInput): sql.Request {
 
 const EMPLOYEE_MESSAGES = {
   unique: 'Ya existe un empleado con ese número, correo, RFC, NSS o CURP',
-  foreignKey: 'El departamento, el supervisor o la analítica indicada no existe',
+  foreignKey: 'El departamento, el supervisor, el perfil o la analítica indicada no existe',
 }
 
 export function createAdminRepository(db: DbConfig) {

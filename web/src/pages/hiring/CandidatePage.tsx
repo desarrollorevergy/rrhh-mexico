@@ -241,7 +241,8 @@ function Actions({ item, candidate, run, busy }: { item: Hiring; candidate: Cand
     return (
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted">
-          Contratado{candidate.hiredAt ? ` el ${formatMoment(candidate.hiredAt)}` : ''}. Su ficha ya está creada en Empleados.
+          {/* La hora va al final y sin punto: ya termina en «a.m.» / «p.m.». */}
+          Su ficha ya está creada en Empleados.{candidate.hiredAt ? ` Contratado el ${formatMoment(candidate.hiredAt)}` : ''}
         </p>
         {candidate.hiredEmployeeId !== null && (
           <Link to={`/empleados/${candidate.hiredEmployeeId}`} className={`${BUTTON_SECONDARY} flex items-center justify-center gap-1.5`}>

@@ -94,6 +94,7 @@ const isUniqueViolation = (error: unknown): boolean =>
   error instanceof sql.RequestError && (error.number === 2601 || error.number === 2627)
 
 interface VacancyLockRow {
+  jobProfileId: number | null
   jobTitle: string
   departmentId: number
   projectId: number
@@ -327,7 +328,7 @@ export function createCandidateRepository(db: DbConfig) {
       await tx.begin()
       try {
         const vacancyResult = await new sql.Request(tx).input('id', sql.Int, hiringId).query<VacancyLockRow>(`
-          SELECT h.job_title AS jobTitle, h.department_id AS departmentId, h.project_id AS projectId,
+          SELECT h.job_profile_id AS jobProfileId, h.job_title AS jobTitle, h.department_id AS departmentId, h.project_id AS projectId,
                  h.positions, h.contract_type AS contractType, h.requested_by AS requestedBy,
                  rb.is_active AS requesterActive, h.filled_at AS filledAt, r.status AS approvalStatus
           FROM hiring_requests AS h WITH (UPDLOCK, HOLDLOCK)
@@ -368,6 +369,7 @@ export function createCandidateRepository(db: DbConfig) {
             .input('email', sql.NVarChar(254), input.email)
             .input('personalEmail', sql.NVarChar(254), link.personalEmail)
             .input('personalPhone', sql.NVarChar(30), link.personalPhone)
+            .input('jobProfileId', sql.Int, vacancy.jobProfileId)
             .input('jobTitle', sql.NVarChar(100), vacancy.jobTitle)
             .input('departmentId', sql.Int, vacancy.departmentId)
             .input('projectId', sql.Int, vacancy.projectId)
@@ -379,14 +381,14 @@ export function createCandidateRepository(db: DbConfig) {
             DECLARE @new TABLE (id INT);
             INSERT INTO employees (
               employee_number, full_name, email, personal_email, personal_phone,
-              job_title, department_id, project_id, supervisor_id,
+              job_profile_id, job_title, department_id, project_id, supervisor_id,
               hire_date, contract_type, contract_start, contract_end
             )
             OUTPUT INSERTED.id INTO @new
             VALUES (
               ISNULL(@employeeNumber, LEFT('TMP-' + REPLACE(CONVERT(NVARCHAR(36), NEWID()), '-', ''), 20)),
               @fullName, @email, @personalEmail, @personalPhone,
-              @jobTitle, @departmentId, @projectId, @supervisorId,
+              @jobProfileId, @jobTitle, @departmentId, @projectId, @supervisorId,
               @hireDate, @contractType, @hireDate, @contractEnd
             );
             IF @employeeNumber IS NULL

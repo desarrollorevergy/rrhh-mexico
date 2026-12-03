@@ -15,6 +15,7 @@ export default function NewPage() {
   const [options, setOptions] = useState<HiringOptions | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
+  const [jobProfileId, setJobProfileId] = useState('')
   const [jobTitle, setJobTitle] = useState('')
   const [departmentId, setDepartmentId] = useState('')
   const [projectId, setProjectId] = useState('')
@@ -52,6 +53,7 @@ export default function NewPage() {
     setError(null)
     try {
       const created = await hiringApi.create({
+        jobProfileId: jobProfileId ? Number(jobProfileId) : null,
         jobTitle,
         departmentId: Number(departmentId),
         projectId: Number(projectId),
@@ -90,6 +92,38 @@ export default function NewPage() {
         <form onSubmit={(event) => void submit(event)} className="mt-4 flex flex-col gap-4">
           <section className={`${CARD} grid gap-3 p-4 min-[600px]:grid-cols-2`}>
             <h2 className={SECTION_TITLE}>Vacante</h2>
+            {options.jobProfiles.length > 0 && (
+              <div className="min-[600px]:col-span-2">
+                <label className={LABEL} htmlFor="hiring-profile">Perfil de puesto del catálogo (opcional)</label>
+                <select
+                  id="hiring-profile"
+                  className={INPUT}
+                  value={jobProfileId}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    setJobProfileId(value)
+                    const chosen = options.jobProfiles.find((item) => String(item.id) === value)
+                    if (chosen) {
+                      setJobTitle(chosen.title)
+                      setDepartmentId(String(chosen.departmentId))
+                      setEducation(chosen.education)
+                      setExperience(chosen.experience)
+                      setTechnicalKnowledge(chosen.technicalKnowledge)
+                    }
+                  }}
+                >
+                  <option value="">Escribir puesto y requisitos a mano</option>
+                  {options.jobProfiles.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.title} · {item.departmentName}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs text-muted">
+                  Al elegir un perfil se rellenan el puesto, el departamento y los requisitos como base; puedes ajustarlos si hace falta.
+                </p>
+              </div>
+            )}
             <div className="min-[600px]:col-span-2">
               <label className={LABEL} htmlFor="hiring-job">Puesto solicitado</label>
               <input id="hiring-job" required maxLength={100} className={INPUT} value={jobTitle} onChange={(event) => setJobTitle(event.target.value)} />

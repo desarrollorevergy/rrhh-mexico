@@ -9,6 +9,8 @@ export interface EmployeeSummary {
   fullName: string
   email: string | null
   jobTitle: string | null
+  jobProfileId: number | null
+  jobProfileTitle: string | null
   departmentId: number | null
   departmentName: string | null
   supervisorId: number | null

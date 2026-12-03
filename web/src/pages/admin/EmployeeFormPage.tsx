@@ -12,12 +12,13 @@ import {
   type Project,
 } from './employees.ts'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_BOX, INPUT, LABEL, messageOf } from './ui.ts'
+import { profilesApi, type JobProfileSummary } from '../profiles/api.ts'
 
 const CARD = 'rounded-2xl border border-border bg-surface shadow-sm'
 
 /** Campos de texto del formulario: todos viajan como texto y la API los valida y normaliza. */
 const TEXT_FIELDS = [
-  'employeeNumber', 'fullName', 'email', 'jobTitle', 'hireDate', 'imssEndDate', 'departmentId', 'supervisorId',
+  'employeeNumber', 'fullName', 'email', 'jobTitle', 'jobProfileId', 'hireDate', 'imssEndDate', 'departmentId', 'supervisorId',
   'projectId', 'rfc', 'nss', 'curp', 'personalEmail', 'personalPhone', 'workPhone', 'maritalStatus',
   'emergencyContactName', 'emergencyContactPhone', 'bloodType', 'homeAddress', 'sizePants', 'sizeTshirt',
   'sizeShoes', 'sizeJacket', 'sizeShirt', 'contractType', 'contractStart', 'contractEnd',
@@ -26,7 +27,7 @@ const TEXT_FIELDS = [
 type TextField = (typeof TEXT_FIELDS)[number]
 type FormState = Record<TextField, string> & { isActive: boolean; criminalRecordLetter: boolean }
 
-const ID_FIELDS: readonly TextField[] = ['departmentId', 'supervisorId', 'projectId']
+const ID_FIELDS: readonly TextField[] = ['departmentId', 'supervisorId', 'projectId', 'jobProfileId']
 
 function emptyForm(): FormState {
   const text = Object.fromEntries(TEXT_FIELDS.map((field) => [field, ''])) as Record<TextField, string>
@@ -71,6 +72,7 @@ export default function EmployeeFormPage() {
   const [employees, setEmployees] = useState<EmployeeSummary[]>([])
   const [departments, setDepartments] = useState<Department[]>([])
   const [projects, setProjects] = useState<Project[]>([])
+  const [profiles, setProfiles] = useState<JobProfileSummary[]>([])
   const [newDepartment, setNewDepartment] = useState('')
   const [loadError, setLoadError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
@@ -82,9 +84,10 @@ export default function EmployeeFormPage() {
       employeesApi.list(),
       employeesApi.departments(),
       employeesApi.projects(),
+      profilesApi.list(),
       id === null ? null : employeesApi.get(id),
     ])
-      .then(([employeeList, departmentList, projectList, employee]) => {
+      .then(([employeeList, departmentList, projectList, profileList, employee]) => {
         if (cancelled) return
         setEmployees(employeeList)
         setDepartments(departmentList)
@@ -94,6 +97,7 @@ export default function EmployeeFormPage() {
             ? [{ id: employee.projectId, code: employee.projectCode, name: employee.projectName, detail: null }]
             : []
         setProjects([...projectList, ...own])
+        setProfiles(profileList.filter((item) => item.isActive || item.id === employee?.jobProfileId))
         if (employee) setForm(toForm(employee))
       })
       .catch((cause: unknown) => {
@@ -221,6 +225,34 @@ export default function EmployeeFormPage() {
         </Section>
 
         <Section title="Datos laborales">
+          <div>
+            <label className={LABEL} htmlFor="emp-jobProfileId">Perfil de puesto</label>
+            <select
+              id="emp-jobProfileId"
+              className={INPUT}
+              value={form.jobProfileId}
+              onChange={(event) => {
+                const value = event.target.value
+                const chosen = profiles.find((item) => String(item.id) === value)
+                setForm((current) => {
+                  if (!current) return current
+                  return {
+                    ...current,
+                    jobProfileId: value,
+                    jobTitle: !current.jobTitle.trim() && chosen ? chosen.title : current.jobTitle,
+                    departmentId: !current.departmentId && chosen ? String(chosen.departmentId) : current.departmentId,
+                  }
+                })
+              }}
+            >
+              <option value="">Sin perfil asignado</option>
+              {profiles.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.title} · {item.departmentName}
+                </option>
+              ))}
+            </select>
+          </div>
           {input('jobTitle', 'Puesto de trabajo', { maxLength: 100 })}
           {select(
             'projectId',

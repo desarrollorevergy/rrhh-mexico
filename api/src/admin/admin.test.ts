@@ -52,6 +52,7 @@ describe('parseEmployee', () => {
         fullName: 'Ana Ruiz',
         email: 'ana.ruiz@example.test',
         jobTitle: null,
+        jobProfileId: null,
         hireDate: null,
         imssEndDate: null,
         departmentId: null,
