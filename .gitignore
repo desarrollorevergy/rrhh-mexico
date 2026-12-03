@@ -24,3 +24,6 @@ Thumbs.db
 npm-debug.log*
 # Datos reales exportados de la app anterior (datos personales): nunca al repositorio
 data/
+
+# Script SQL de la demostración generado en local (npm run db:export-demo)
+db/demo/

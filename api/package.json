@@ -14,6 +14,7 @@
     "db:seed": "tsx --env-file-if-exists=.env src/db/seed.ts",
     "db:seed-demo": "tsx --env-file-if-exists=.env src/db/seedDemo.ts",
     "db:seed-demo:prod": "tsx src/db/seedDemo.ts --produccion",
+    "db:export-demo": "tsx --env-file-if-exists=.env src/db/exportDemoSql.ts",
     "db:import-legacy": "tsx --env-file-if-exists=.env src/db/importLegacy.ts",
     "db:reload-time-entries": "tsx --env-file-if-exists=.env src/db/reloadTimeEntries.ts",
     "db:reload-time-entries-sql": "tsx src/db/reloadTimeEntriesSql.ts"
