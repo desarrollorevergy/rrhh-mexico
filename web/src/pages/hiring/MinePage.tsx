@@ -1,11 +1,21 @@
 import { Plus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BUTTON_PRIMARY, ERROR_BOX, messageOf } from '../admin/ui.ts'
-import { CARD } from '../shared/requests.tsx'
-import { FilterSelect, ResultCount, SearchBox, Toolbar } from '../shared/toolbar.tsx'
+import { messageOf } from '../admin/ui.ts'
 import { hiringApi, type Hiring } from './api.ts'
-import { HiringRow, PAGE, PageTitle } from './parts.tsx'
+import { HiringRow } from './parts.tsx'
+import {
+  Alert,
+  buttonClasses,
+  EmptyState,
+  FilterSelect,
+  ListSkeleton,
+  Page,
+  PageHeader,
+  ResultCount,
+  SearchBox,
+  Toolbar,
+} from '../../ui/index.ts'
 
 type Group = 'open' | 'authorized' | 'filled' | 'closed' | 'all'
 
@@ -21,7 +31,8 @@ const GROUPS: { id: Group; label: string; test: (item: Hiring) => boolean }[] = 
 export default function MinePage() {
   const [items, setItems] = useState<Hiring[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [group, setGroup] = useState<Group>('open')
+  // Sin elección, abre en el primer grupo que tenga algo (o en «Todas»): nunca en una lista vacía.
+  const [chosenGroup, setGroup] = useState<Group | null>(null)
   const [search, setSearch] = useState('')
 
   useEffect(() => {
@@ -39,6 +50,8 @@ export default function MinePage() {
     }
   }, [])
 
+  const group: Group = chosenGroup ?? GROUPS.find((item) => item.id !== 'all' && (items ?? []).some(item.test))?.id ?? 'all'
+
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase()
     const test = GROUPS.find((item) => item.id === group)!.test
@@ -48,14 +61,20 @@ export default function MinePage() {
   }, [items, group, search])
 
   return (
-    <div className={PAGE}>
-      <PageTitle title="Mis solicitudes" subtitle="Seguimiento de las vacantes que has pedido.">
-        <Link to="/contratacion/nueva" className={`${BUTTON_PRIMARY} flex items-center gap-1.5`}>
-          <Plus size={16} aria-hidden="true" /> Nueva solicitud
-        </Link>
-      </PageTitle>
+    <Page>
+      <PageHeader
+        eyebrow="CONTRATACIÓN"
+        title="Mis solicitudes"
+        subtitle="Seguimiento de las vacantes que has pedido."
+        actions={
+          <Link to="/contratacion/nueva" className={buttonClasses()}>
+            <Plus size={16} aria-hidden="true" /> Nueva solicitud
+          </Link>
+        }
+      />
 
-      {error && <p role="alert" className={ERROR_BOX}>{error}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
+      {!items && !error && <ListSkeleton />}
 
       {items && (
         <>
@@ -64,7 +83,6 @@ export default function MinePage() {
             {/* Cada opción lleva su número: hace de resumen del panel. */}
             <FilterSelect
               label="Filtrar solicitudes"
-              width="sm:w-64"
               value={group}
               onChange={setGroup}
               options={GROUPS.map((item) => ({ value: item.id, label: `${item.label} (${items.filter(item.test).length})` }))}
@@ -74,15 +92,15 @@ export default function MinePage() {
           <ResultCount count={visible.length} singular="solicitud" plural="solicitudes" />
 
           {visible.length === 0 && (
-            <p className={`${CARD} p-6 text-center text-sm text-muted`}>
+            <EmptyState>
               {items.length === 0 ? 'Aún no has pedido ninguna vacante.' : 'No hay solicitudes en este grupo.'}
-            </p>
+            </EmptyState>
           )}
           {visible.map((item) => (
             <HiringRow key={item.id} item={item} />
           ))}
         </>
       )}
-    </div>
+    </Page>
   )
 }

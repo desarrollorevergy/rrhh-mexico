@@ -1,31 +1,108 @@
-import { ArrowLeft, Briefcase, ExternalLink, UserPlus } from 'lucide-react'
+import { Briefcase, ChevronRight, ExternalLink, UserPlus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_BOX, INPUT, LABEL } from '../admin/ui.ts'
-import { formatDate, formatMoment } from '../shared/format.ts'
-import { CARD, ListRow, ProgressTimeline, Row, Section, SideCard, TextSection } from '../shared/requests.tsx'
+import { usePageLabel } from '../../navigation/pageLabel.ts'
 import {
   CANDIDATE_STATUS_LABELS,
+  CANDIDATE_STATUS_TONES,
+  type CandidateStatus,
   CONTRACT_LABELS,
   formatScore,
+  type Hiring,
   hiringApi,
   positionsLabel,
   projectLabel,
   REASON_LABELS,
   SOURCE_LABELS,
+  STAGE_LABELS,
+  STAGE_TONES,
   summaryLabel,
-  type Hiring,
 } from './api.ts'
-import { CandidateStatusBadge, StageBadge } from './parts.tsx'
 import { useHiring, type Run } from './useHiring.ts'
+import {
+  Alert,
+  Badge,
+  Button,
+  buttonClasses,
+  CARD,
+  DetailRow,
+  DetailSection,
+  DetailSkeleton,
+  Field,
+  formatDate,
+  formatMoment,
+  Input,
+  ListRow,
+  Page,
+  PageHeader,
+  ProgressTimeline,
+  RequestHeader,
+  SideCard,
+  Textarea,
+  TextSection,
+  useConfirm,
+} from '../../ui/index.ts'
+
+interface NextStep {
+  linkId: number
+  name: string
+  action: string
+}
+
+/**
+ * Qué le toca hacer con los candidatos a quien consulta una vacante autorizada, persona por persona,
+ * para ir directo al candidato en lugar de buscarlo en la lista:
+ *   RRHH: contratar a los elegidos y registrar la evaluación de los que pasan a evaluación.
+ *   Quien la pidió: revisar los nuevos y decidir sobre los ya evaluados.
+ */
+function nextSteps(item: Hiring): NextStep[] {
+  const steps: NextStep[] = []
+  for (const candidate of item.candidates ?? []) {
+    const evaluated = candidate.evaluatedAt !== null
+    let action: string | null = null
+    if (item.canHire && candidate.status === 'selected') action = 'Contratar y crear ficha'
+    else if (item.canEvaluate && candidate.status === 'shortlisted' && !evaluated) action = 'Registrar evaluación'
+    else if (item.canChooseCandidates && candidate.status === 'shortlisted' && evaluated) action = 'Elegir o descartar'
+    else if (item.canChooseCandidates && candidate.status === 'pending') action = 'Revisar candidato'
+    if (action) steps.push({ linkId: candidate.linkId, name: candidate.fullName, action })
+  }
+  return steps
+}
+
+function NextSteps({ item, steps }: { item: Hiring; steps: NextStep[] }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm text-muted">{steps.length === 1 ? 'Tienes un candidato pendiente:' : `Tienes ${steps.length} candidatos pendientes:`}</p>
+      <ul className="flex flex-col gap-1.5">
+        {steps.map((step) => (
+          <li key={step.linkId}>
+            <Link
+              to={`/contratacion/${item.id}/candidatos/${step.linkId}`}
+              className="flex items-center justify-between gap-2 rounded-control border border-border px-3 py-2 text-sm hover:border-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <span className="min-w-0">
+                <span className="block truncate font-semibold text-text">{step.name}</span>
+                <span className="block text-xs text-accent">{step.action}</span>
+              </span>
+              <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-muted" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
 
 /** Acciones de quien consulta: RRHH o Dirección deciden; quien la pidió cancela si nadie la ha tratado. */
 function Actions({ item, run, busy }: { item: Hiring; run: Run; busy: boolean }) {
   const [mode, setMode] = useState<'none' | 'approve' | 'reject'>('none')
   const [text, setText] = useState('')
+  const [confirm, confirmDialog] = useConfirm()
   const isHrStep = item.stage === 'pending_hr'
 
   if (!item.canDecide && !item.canCancel) {
+    const steps = item.stage === 'authorized' ? nextSteps(item) : []
+    if (steps.length > 0) return <NextSteps item={item} steps={steps} />
     if (item.stage === 'filled') {
       return <p className="text-sm text-muted">Todas las plazas de esta vacante están cubiertas.</p>
     }
@@ -56,22 +133,12 @@ function Actions({ item, run, busy }: { item: Hiring; run: Run; busy: boolean })
               : 'Con tu autorización la vacante queda abierta.'
             : 'El rechazo es definitivo y quien la pidió verá el motivo.'}
         </p>
-        <div>
-          <label className={LABEL} htmlFor="hiring-action-text">{approving ? 'Comentario (opcional)' : 'Motivo del rechazo'}</label>
-          <textarea
-            id="hiring-action-text"
-            required={!approving}
-            maxLength={1000}
-            rows={3}
-            className={`${INPUT} h-auto py-2`}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </div>
+        <Field label={approving ? 'Comentario' : 'Motivo del rechazo'} optional={approving} required={!approving}>
+          <Textarea maxLength={1000} value={text} onChange={(event) => setText(event.target.value)} />
+        </Field>
         <div className="flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            className={BUTTON_SECONDARY}
+          <Button
+            variant="secondary"
             disabled={busy}
             onClick={() => {
               setMode('none')
@@ -79,35 +146,42 @@ function Actions({ item, run, busy }: { item: Hiring; run: Run; busy: boolean })
             }}
           >
             Volver
-          </button>
-          <button type="submit" className={BUTTON_PRIMARY} disabled={busy || (!approving && !text.trim())}>
-            {busy ? 'Guardando…' : approving ? (isHrStep ? 'Dar visto bueno' : 'Autorizar vacante') : 'Rechazar solicitud'}
-          </button>
+          </Button>
+          <Button type="submit" variant={approving ? 'primary' : 'danger'} loading={busy} disabled={!approving && !text.trim()}>
+            {approving ? (isHrStep ? 'Dar visto bueno' : 'Autorizar vacante') : 'Rechazar solicitud'}
+          </Button>
         </div>
       </form>
     )
   }
 
-  const cancel = () => {
-    if (window.confirm(`¿Cancelar la solicitud ${item.folio}?`)) void run(() => hiringApi.cancel(item.id))
+  const cancel = async () => {
+    const ok = await confirm({
+      title: `¿Cancelar la solicitud ${item.folio}?`,
+      description: 'La vacante deja de tramitarse y no se puede reactivar: habría que pedirla de nuevo.',
+      confirmLabel: 'Cancelar solicitud',
+      tone: 'danger',
+    })
+    if (ok) void run(() => hiringApi.cancel(item.id))
   }
 
   return (
     <div className="flex flex-col gap-2">
+      {confirmDialog}
       {item.canDecide && (
         <>
-          <button type="button" className={BUTTON_PRIMARY} disabled={busy} onClick={() => setMode('approve')}>
+          <Button disabled={busy} onClick={() => setMode('approve')}>
             {isHrStep ? 'Dar visto bueno' : 'Autorizar vacante'}
-          </button>
-          <button type="button" className={BUTTON_SECONDARY} disabled={busy} onClick={() => setMode('reject')}>
+          </Button>
+          <Button variant="danger-outline" disabled={busy} onClick={() => setMode('reject')}>
             Rechazar solicitud
-          </button>
+          </Button>
         </>
       )}
       {item.canCancel && (
-        <button type="button" className={BUTTON_SECONDARY} disabled={busy} onClick={cancel}>
+        <Button variant="ghost" disabled={busy} onClick={() => void cancel()}>
           Cancelar solicitud
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -124,31 +198,24 @@ function EvaluationForm({ item, run, busy }: { item: Hiring; run: Run; busy: boo
       if (await run(() => hiringApi.setFormUrl(item.id, url.trim()))) setEditing(false)
     }
     return (
-      <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-2 rounded-xl bg-accent-soft p-3">
-        <label className={LABEL} htmlFor="hiring-form-url">Enlace del formulario de Microsoft Forms</label>
-        <input
-          id="hiring-form-url"
-          type="url"
-          maxLength={500}
-          placeholder="https://forms.office.com/…"
-          className={INPUT}
-          value={url}
-          onChange={(event) => setUrl(event.target.value)}
-        />
+      <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-2 rounded-card bg-accent-soft p-3">
+        <Field label="Enlace del formulario de Microsoft Forms" hint="Pega el enlace para responder, no el de edición.">
+          <Input type="url" maxLength={500} placeholder="https://forms.office.com/…" value={url} onChange={(event) => setUrl(event.target.value)} />
+        </Field>
         <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" className={BUTTON_SECONDARY} disabled={busy} onClick={() => setEditing(false)}>
+          <Button variant="secondary" disabled={busy} onClick={() => setEditing(false)}>
             Volver
-          </button>
-          <button type="submit" className={BUTTON_PRIMARY} disabled={busy}>
-            {busy ? 'Guardando…' : 'Guardar enlace'}
-          </button>
+          </Button>
+          <Button type="submit" loading={busy}>
+            Guardar enlace
+          </Button>
         </div>
       </form>
     )
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-accent-soft px-3 py-2 text-sm">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-accent-soft px-3 py-2 text-sm">
       <span className="font-semibold">Evaluación técnica</span>
       <span className="flex flex-wrap items-center gap-3">
         {item.evaluationFormUrl ? (
@@ -164,14 +231,23 @@ function EvaluationForm({ item, run, busy }: { item: Hiring; run: Run; busy: boo
           <span className="text-muted">Sin enlace al formulario</span>
         )}
         {item.canEvaluate && (
-          <button type="button" className="cursor-pointer font-semibold text-accent hover:underline" onClick={() => setEditing(true)}>
+          <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
             {item.evaluationFormUrl ? 'Cambiar' : 'Poner enlace'}
-          </button>
+          </Button>
         )}
       </span>
     </div>
   )
 }
+
+/** Candidatos agrupados por etapa, en el orden en que piden trabajo: primero lo que hay que decidir. */
+const CANDIDATE_GROUPS: { id: string; label: string; statuses: CandidateStatus[]; collapsed?: boolean }[] = [
+  { id: 'selected', label: 'Elegidos para contratar', statuses: ['selected'] },
+  { id: 'shortlisted', label: 'En evaluación', statuses: ['shortlisted'] },
+  { id: 'pending', label: 'Sin revisar', statuses: ['pending'] },
+  { id: 'hired', label: 'Contratados', statuses: ['hired'] },
+  { id: 'discarded', label: 'Descartados', statuses: ['discarded'], collapsed: true },
+]
 
 /** Candidatos de una vacante autorizada o cubierta. Dirección solo ve el resumen. */
 function Candidates({ item, run, busy }: { item: Hiring; run: Run; busy: boolean }) {
@@ -180,13 +256,13 @@ function Candidates({ item, run, busy }: { item: Hiring; run: Run; busy: boolean
     <section className={`${CARD} flex flex-col gap-3 p-5`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xs font-bold tracking-wider text-secondary uppercase">Candidatos</h2>
+          <h2 className="text-overline text-secondary uppercase">Candidatos</h2>
           <p className="mt-0.5 text-sm text-muted">{summaryLabel(summary, item.positions)}</p>
         </div>
         {item.canAddCandidates && (
           <Link
             to={`/contratacion/${item.id}/candidatos/nuevo`}
-            className={`${BUTTON_PRIMARY} flex items-center gap-1.5`}
+            className={buttonClasses()}
           >
             <UserPlus size={16} aria-hidden="true" /> Agregar candidato
           </Link>
@@ -205,23 +281,41 @@ function Candidates({ item, run, busy }: { item: Hiring; run: Run; busy: boolean
           {item.canAddCandidates ? 'Aún no hay candidatos: agrégalos del Banco de Talentos o da de alta uno nuevo.' : 'RRHH aún no ha agregado candidatos.'}
         </p>
       )}
-      {item.candidates?.map((candidate) => (
-        <ListRow
-          key={candidate.linkId}
-          to={`/contratacion/${item.id}/candidatos/${candidate.linkId}`}
-          title={candidate.fullName}
-          subtitle={[
-            candidate.hiredEmployeeNumber ? `ficha ${candidate.hiredEmployeeNumber}` : null,
-            candidate.evaluationScore !== null ? `calificación ${formatScore(candidate.evaluationScore)}` : null,
-            candidate.education,
-            SOURCE_LABELS[candidate.source],
-            `agregado ${formatMoment(candidate.addedAt)}`,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-          right={<CandidateStatusBadge status={candidate.status} />}
-        />
-      ))}
+      {CANDIDATE_GROUPS.map((group) => {
+        const members = (item.candidates ?? []).filter((candidate) => group.statuses.includes(candidate.status))
+        if (members.length === 0) return null
+        const rows = members.map((candidate) => (
+          <ListRow
+            key={candidate.linkId}
+            to={`/contratacion/${item.id}/candidatos/${candidate.linkId}`}
+            title={candidate.fullName}
+            subtitle={[
+              candidate.hiredEmployeeNumber ? `ficha ${candidate.hiredEmployeeNumber}` : null,
+              candidate.evaluationScore !== null ? `calificación ${formatScore(candidate.evaluationScore)}` : null,
+              candidate.education,
+              SOURCE_LABELS[candidate.source],
+              `agregado ${formatMoment(candidate.addedAt)}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          />
+        ))
+        const heading = `${group.label} · ${members.length}`
+        // Los descartados no piden nada: quedan plegados para no alargar la lista.
+        return group.collapsed ? (
+          <details key={group.id}>
+            <summary className="cursor-pointer text-sm font-semibold text-secondary hover:text-text">{heading}</summary>
+            <div className="mt-2 flex flex-col gap-2">{rows}</div>
+          </details>
+        ) : (
+          <div key={group.id} className="flex flex-col gap-2">
+            <h3>
+              <Badge tone={CANDIDATE_STATUS_TONES[group.statuses[0]]}>{heading}</Badge>
+            </h3>
+            {rows}
+          </div>
+        )
+      })}
       {item.canChooseCandidates && summary.pending > 0 && (
         <p className="text-xs text-muted">
           Abre cada candidato para decidir si {CANDIDATE_STATUS_LABELS.shortlisted.toLowerCase()} o se descarta.
@@ -242,56 +336,41 @@ export default function DetailPage() {
   const cancelled = item?.stage === 'cancelled'
   const filled = item?.stage === 'filled'
   const showCandidates = item?.stage === 'authorized' || item?.stage === 'filled'
+  usePageLabel(item?.folio)
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4 px-3 py-4 text-text min-[700px]:px-6">
-      <div className="flex items-center gap-3">
-        <Link
-          to={back}
-          aria-label="Volver"
-          title="Volver"
-          className="rounded-lg p-2 text-secondary hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <ArrowLeft size={20} />
-        </Link>
-        <div>
-          <p className="text-[13px] font-bold text-accent">CONTRATACIÓN</p>
-          <h1 className="text-xl font-bold">Detalle de la solicitud</h1>
-        </div>
-      </div>
+    <Page width="wide">
+      <PageHeader eyebrow="CONTRATACIÓN" title="Solicitud de vacante" back={back} />
 
-      {error && <p className={ERROR_BOX}>{error}</p>}
-      {actionError && <p role="alert" className={ERROR_BOX}>{actionError}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
+      {actionError && <Alert tone="danger">{actionError}</Alert>}
+      {!item && !error && <DetailSkeleton />}
 
       {item && (
         <>
-          <header className={`${CARD} flex flex-wrap items-center gap-4 p-5`}>
-            <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
-              <Briefcase size={26} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="rounded-md border border-border px-2 py-0.5 font-mono text-xs font-semibold">{item.folio}</span>
-                <span className="text-xl font-bold">{item.jobTitle}</span>
-                <StageBadge stage={item.stage} />
-              </div>
-              <p className="mt-1.5 text-sm text-muted">
-                {[positionsLabel(item.positions), item.departmentName, projectLabel(item)].join('  ·  ')}
-              </p>
-            </div>
-          </header>
+          <RequestHeader
+            leading={
+              <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
+                <Briefcase size={26} />
+              </span>
+            }
+            folio={item.folio}
+            title={item.jobTitle}
+            badge={<Badge tone={STAGE_TONES[item.stage]}>{STAGE_LABELS[item.stage]}</Badge>}
+            subtitle={[positionsLabel(item.positions), item.departmentName, projectLabel(item)].join('  ·  ')}
+          />
 
           {rejected && (
-            <p className="rounded-xl bg-red-100 px-4 py-3 text-sm font-medium text-red-800">
+            <Alert tone="danger">
               Rechazada por {rejected.label}
               {rejected.byName ? ` (${rejected.byName})` : ''}: {rejected.note}
-            </p>
+            </Alert>
           )}
-          {cancelled && <p className="rounded-xl bg-gray-200 px-4 py-3 text-sm font-medium text-gray-700">Cancelada por quien la pidió.</p>}
+          {cancelled && <Alert tone="neutral">Cancelada por quien la pidió.</Alert>}
           {filled && (
-            <p className="rounded-xl bg-blue-100 px-4 py-3 text-sm font-medium text-blue-800">
+            <Alert tone="info">
               Vacante cubierta{item.filledAt ? ` el ${formatMoment(item.filledAt)}` : ''} ({positionsLabel(item.positions)}).
-            </p>
+            </Alert>
           )}
 
           <div className="grid grid-cols-1 gap-4 min-[1000px]:grid-cols-3">
@@ -299,10 +378,10 @@ export default function DetailPage() {
               {showCandidates && <Candidates item={item} run={run} busy={busy} />}
 
               <div className={`${CARD} grid grid-cols-1 content-start gap-x-10 gap-y-7 p-6 min-[700px]:grid-cols-2`}>
-                <Section title="Vacante">
-                  <Row label="Puesto" value={item.jobTitle} />
+                <DetailSection title="Vacante">
+                  <DetailRow label="Puesto" value={item.jobTitle} />
                   {item.jobProfileId !== null && (
-                    <Row
+                    <DetailRow
                       label="Perfil del catálogo"
                       value={
                         <Link to={`/perfiles/${item.jobProfileId}`} className="font-semibold text-accent hover:underline">
@@ -311,18 +390,18 @@ export default function DetailPage() {
                       }
                     />
                   )}
-                  <Row label="Plazas" value={item.positions} />
-                  {showCandidates && <Row label="Plazas cubiertas" value={`${item.candidateSummary.hired} de ${item.positions}`} />}
-                  <Row label="Departamento" value={item.departmentName} />
-                  <Row label="Analítica" value={projectLabel(item)} />
-                </Section>
-                <Section title="Condiciones">
-                  <Row label="Motivo" value={REASON_LABELS[item.reason]} />
-                  <Row label="Tipo de contrato" value={CONTRACT_LABELS[item.contractType]} />
-                  <Row label="Fecha de ingreso" value={formatDate(item.startDate)} />
-                  <Row label="Solicitada por" value={item.requestedByName} />
-                  <Row label="Fecha de solicitud" value={formatMoment(item.createdAt)} />
-                </Section>
+                  <DetailRow label="Plazas" value={item.positions} />
+                  {showCandidates && <DetailRow label="Plazas cubiertas" value={`${item.candidateSummary.hired} de ${item.positions}`} />}
+                  <DetailRow label="Departamento" value={item.departmentName} />
+                  <DetailRow label="Analítica" value={projectLabel(item)} />
+                </DetailSection>
+                <DetailSection title="Condiciones">
+                  <DetailRow label="Motivo" value={REASON_LABELS[item.reason]} />
+                  <DetailRow label="Tipo de contrato" value={CONTRACT_LABELS[item.contractType]} />
+                  <DetailRow label="Fecha de ingreso" value={formatDate(item.startDate)} />
+                  <DetailRow label="Solicitada por" value={item.requestedByName} />
+                  <DetailRow label="Fecha de solicitud" value={formatMoment(item.createdAt)} />
+                </DetailSection>
                 <div className="flex flex-col gap-7 min-[700px]:col-span-2">
                   <TextSection title="Escolaridad requerida" text={item.education} />
                   <TextSection title="Experiencia requerida" text={item.experience} />
@@ -342,6 +421,6 @@ export default function DetailPage() {
           </div>
         </>
       )}
-    </div>
+    </Page>
   )
 }

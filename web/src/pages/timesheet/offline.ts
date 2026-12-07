@@ -1,12 +1,9 @@
 import { ApiError, NetworkError } from '../../api/client.ts'
-import { timesheetApi, type Project, type ShiftType, type TimeEntry, type TodayView } from './api.ts'
+import { CUTOFF_HOUR, timesheetApi, type Project, type ShiftType, type TimeEntry, type TodayView } from './api.ts'
 
 // Fichaje sin conexión. Sin red, el fichaje se guarda en el dispositivo con su hora y se sube
 // al reconectar; el servidor lo marca como «fichado sin conexión». Todo vive en localStorage,
 // separado por usuario.
-
-/** Hora local hasta la que la jornada de ayer sigue siendo la activa (igual que en el servidor). */
-const CUTOFF_HOUR = 8
 
 /** Se emite en `window` cuando una sincronización sube o descarta algo. */
 export const SYNC_EVENT = 'timesheet-sync'

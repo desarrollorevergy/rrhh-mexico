@@ -2,11 +2,20 @@ import { ArrowDown, ArrowUp, ChevronRight, ExternalLink, Link2, Plus } from 'luc
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { hasRole, useAuth } from '../../auth/authContext.ts'
-import { BUTTON_PRIMARY, ERROR_BOX, messageOf } from '../admin/ui.ts'
+import { messageOf } from '../admin/ui.ts'
 import { ProfileStatusBadge } from '../profiles/ProfileView.tsx'
-import { CARD } from '../shared/requests.tsx'
-import { FilterSelect, ResultCount, SearchBox, Toolbar } from '../shared/toolbar.tsx'
 import { groupLabel, hostOf, onboardingApi, type OnboardingMaterial } from './api.ts'
+import {
+  Alert,
+  buttonClasses,
+  CARD,
+  Eyebrow,
+  FilterSelect,
+  ListSkeleton,
+  ResultCount,
+  SearchBox,
+  Toolbar,
+} from '../../ui/index.ts'
 
 type StatusFilter = 'all' | 'active' | 'inactive'
 
@@ -14,7 +23,7 @@ type StatusFilter = 'all' | 'active' | 'inactive'
 const groupKey = (m: OnboardingMaterial): string => (m.jobProfileId === null ? 'general' : String(m.jobProfileId))
 
 const ICON_BUTTON =
-  'flex size-8 cursor-pointer items-center justify-center rounded-lg text-secondary hover:bg-accent-soft disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-accent'
+  'flex size-8 cursor-pointer items-center justify-center rounded-control text-secondary hover:bg-accent-soft disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-accent'
 
 function MaterialRow({
   material,
@@ -39,7 +48,7 @@ function MaterialRow({
         state={{ from: pathname }}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-l-2xl p-4 hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
       >
-        <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+        <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent">
           <Link2 size={18} />
         </span>
         <span className="min-w-0 flex-1">
@@ -51,7 +60,6 @@ function MaterialRow({
             {[hostOf(material.url), material.description].filter(Boolean).join(' · ')}
           </span>
         </span>
-        <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-muted" />
       </Link>
       <a
         href={material.url}
@@ -87,6 +95,10 @@ function MaterialRow({
           </button>
         </>
       )}
+      {/* El chevron cierra la fila, como en el resto de listas: las acciones quedan antes. Mismo destino que el título. */}
+      <Link to={`/onboarding/materiales/${material.id}`} state={{ from: pathname }} tabIndex={-1} aria-hidden="true" className="flex self-stretch items-center pl-1 text-muted hover:text-text">
+        <ChevronRight size={18} />
+      </Link>
     </div>
   )
 }
@@ -170,7 +182,6 @@ function MaterialsTab() {
         />
         <FilterSelect
           label="Filtrar por estatus"
-          width="sm:w-44"
           value={status}
           onChange={setStatus}
           options={[
@@ -179,12 +190,13 @@ function MaterialsTab() {
             { value: 'inactive', label: `Inactivos (${(items ?? []).filter((i) => !i.isActive).length})` },
           ]}
         />
-        <Link to="/onboarding/materiales/nuevo" className={`${BUTTON_PRIMARY} flex shrink-0 items-center gap-1.5`}>
+        <Link to="/onboarding/materiales/nuevo" className={`${buttonClasses()} shrink-0`}>
           <Plus size={16} aria-hidden="true" /> Nuevo material
         </Link>
       </Toolbar>
 
-      {error && <p role="alert" className={ERROR_BOX}>{error}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
+      {!items && !error && <ListSkeleton />}
 
       {items && (
         <>
@@ -198,7 +210,7 @@ function MaterialsTab() {
           )}
           {sections.map((section) => (
             <section key={section.key} className="flex flex-col gap-2">
-              <h2 className="mt-2 text-xs font-bold tracking-wider text-secondary uppercase">{section.label}</h2>
+              <h2 className="mt-2 text-overline text-secondary uppercase">{section.label}</h2>
               {section.items.map((item, index) => (
                 <MaterialRow
                   key={item.id}
@@ -224,9 +236,9 @@ export default function OnboardingPage() {
   const isHr = hasRole(roles, 'rrhh')
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 text-text min-[700px]:px-8">
-      <p className="text-[13px] font-bold text-accent">ONBOARDING</p>
-      <h1 className="text-2xl font-bold">Materiales de inducción</h1>
+    <div className="mx-auto max-w-wide px-4 py-6 text-text min-[700px]:px-8">
+      <Eyebrow>ONBOARDING</Eyebrow>
+      <h1 className="text-page-title">Materiales de inducción</h1>
       <p className="mt-1 text-sm text-muted">
         Los generales se asignan a todos los colaboradores nuevos; los de un perfil, solo a quien ocupe ese puesto.
       </p>

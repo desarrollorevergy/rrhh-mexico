@@ -1,17 +1,25 @@
 import { Briefcase, Plus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { hasRole, useAuth } from '../../auth/authContext.ts'
-import { BUTTON_PRIMARY, ERROR_BOX, messageOf } from '../admin/ui.ts'
-import { CARD, ListRow } from '../shared/requests.tsx'
-import { FilterSelect, ResultCount, SearchBox, Toolbar } from '../shared/toolbar.tsx'
+import { Link } from 'react-router-dom'
+import { messageOf } from '../admin/ui.ts'
 import { profilesApi, type JobProfileSummary, type MyJobProfile } from './api.ts'
 import { ProfileStatusBadge, ProfileView } from './ProfileView.tsx'
+import {
+  Alert,
+  buttonClasses,
+  CARD,
+  DetailSkeleton,
+  FilterSelect,
+  ListRow,
+  ListSkeleton,
+  ResultCount,
+  SearchBox,
+  Toolbar,
+} from '../../ui/index.ts'
 
-type TabId = 'catalog' | 'mine'
 type StatusFilter = 'active' | 'inactive' | 'all'
 
-function CatalogTab({ isHr }: { isHr: boolean }) {
+export function CatalogTab({ isHr }: { isHr: boolean }) {
   const [items, setItems] = useState<JobProfileSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -68,7 +76,6 @@ function CatalogTab({ isHr }: { isHr: boolean }) {
         {isHr && (
           <FilterSelect
             label="Filtrar por estatus"
-            width="sm:w-44"
             value={status}
             onChange={setStatus}
             options={[
@@ -79,13 +86,14 @@ function CatalogTab({ isHr }: { isHr: boolean }) {
           />
         )}
         {isHr && (
-          <Link to="/perfiles/nuevo" className={`${BUTTON_PRIMARY} flex items-center gap-1.5`}>
+          <Link to="/perfiles/nuevo" className={buttonClasses()}>
             <Plus size={16} aria-hidden="true" /> Nuevo perfil
           </Link>
         )}
       </Toolbar>
 
-      {error && <p role="alert" className={ERROR_BOX}>{error}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
+      {!items && !error && <ListSkeleton />}
 
       {items && (
         <>
@@ -100,7 +108,7 @@ function CatalogTab({ isHr }: { isHr: boolean }) {
               key={item.id}
               to={`/perfiles/${item.id}`}
               leading={
-                <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent">
                   <Briefcase size={18} />
                 </span>
               }
@@ -117,7 +125,7 @@ function CatalogTab({ isHr }: { isHr: boolean }) {
               ]
                 .filter(Boolean)
                 .join(' · ')}
-              right={isHr ? <ProfileStatusBadge isActive={item.isActive} /> : null}
+              right={isHr && status === 'all' ? <ProfileStatusBadge isActive={item.isActive} /> : null}
             />
           ))}
         </>
@@ -126,7 +134,7 @@ function CatalogTab({ isHr }: { isHr: boolean }) {
   )
 }
 
-function MyProfileTab() {
+export function MyProfileTab() {
   const [data, setData] = useState<MyJobProfile | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -145,8 +153,8 @@ function MyProfileTab() {
     }
   }, [])
 
-  if (error) return <p role="alert" className={ERROR_BOX}>{error}</p>
-  if (!data) return null
+  if (error) return <Alert tone="danger">{error}</Alert>
+  if (!data) return <DetailSkeleton />
 
   if (!data.profile) {
     return (
@@ -159,51 +167,4 @@ function MyProfileTab() {
   }
 
   return <ProfileView profile={data.profile} />
-}
-
-// Perfiles de Puesto (módulo 09): catálogo para RRHH, responsables y Dirección; «Mi perfil» para todos.
-export default function ProfilesPage() {
-  const { roles } = useAuth()
-  const [params, setParams] = useSearchParams()
-  const isHr = hasRole(roles, 'rrhh')
-  const canBrowse = isHr || hasRole(roles, 'supervisor', 'direccion')
-
-  const tabs: { id: TabId; label: string }[] = [
-    ...(canBrowse ? [{ id: 'catalog' as const, label: 'Catálogo' }] : []),
-    { id: 'mine', label: 'Mi perfil' },
-  ]
-
-  const tab = tabs.find((item) => item.id === params.get('vista'))?.id ?? tabs[0]!.id
-  const select = (id: TabId) => setParams(id === tabs[0]!.id ? {} : { vista: id }, { replace: true })
-
-  return (
-    <div className="mx-auto max-w-6xl px-4 py-6 text-text min-[700px]:px-8">
-      <p className="text-[13px] font-bold text-accent">PERFILES DE PUESTO</p>
-      <h1 className="text-2xl font-bold">{canBrowse ? 'Catálogo de Perfiles' : 'Mi Perfil de Puesto'}</h1>
-
-      {tabs.length > 1 && (
-        <div role="tablist" className="mt-4 flex gap-1 border-b border-border">
-          {tabs.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === item.id}
-              onClick={() => select(item.id)}
-              className={`-mb-px cursor-pointer border-b-2 px-4 py-2 text-sm font-semibold ${
-                tab === item.id ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-text'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="mt-4">
-        {tab === 'catalog' && <CatalogTab isHr={isHr} />}
-        {tab === 'mine' && <MyProfileTab />}
-      </div>
-    </div>
-  )
 }

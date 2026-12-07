@@ -1,14 +1,15 @@
 import { ArrowLeft, Pencil } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CorrectEntryDialog } from '../CorrectEntryDialog.tsx'
 import {
   addDaysKey,
   formatMinutes,
   formatTime,
+  isShiftInProgress,
   offlineLabel,
   parseDateKey,
   STATUS_LABELS,
-  STATUS_STYLES,
+  STATUS_TONES,
   teamApi,
   weekLabel,
   type TeamWeekDetail as Detail,
@@ -16,6 +17,7 @@ import {
 } from '../api.ts'
 import { RejectDialog } from './RejectDialog.tsx'
 import { WeekHistory } from './WeekHistory.tsx'
+import { Badge, Button } from '../../../ui/index.ts'
 
 interface Props {
   week: Detail
@@ -25,9 +27,10 @@ interface Props {
   /** Solo consulta (panel de RRHH): sin aprobar, rechazar, corregir ni historial. */
   readOnly?: boolean
   backLabel?: string
+  /** Siguiente semana pendiente del equipo, cuando esta ya está decidida. */
+  next?: { label: string; open: () => void }
 }
 
-const TAG = 'rounded-full px-2 py-0.5 text-[11px] font-semibold'
 const dayLabel = (date: string) =>
   parseDateKey(date).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' })
 
@@ -37,8 +40,8 @@ function messageOf(cause: unknown): string {
 
 function Kpi({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (
-    <div className={`min-w-20 rounded-lg px-3 py-1.5 text-center ${strong ? 'bg-accent-soft-strong' : 'bg-bg'}`}>
-      <span className="block text-[11px] font-semibold text-muted">{label}</span>
+    <div className={`min-w-20 rounded-control px-3 py-1.5 text-center ${strong ? 'bg-accent-soft-strong' : 'bg-bg'}`}>
+      <span className="block text-xs font-semibold text-muted">{label}</span>
       <strong className={`tabular-nums ${strong ? 'text-accent' : 'text-text'}`}>{value}</strong>
     </div>
   )
@@ -46,7 +49,13 @@ function Kpi({ label, value, strong = false }: { label: string; value: string; s
 
 // Revisión semanal de un colaborador: detalle día por día, aprobar o rechazar.
 // RRHH usa la misma pantalla en solo lectura.
-export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backLabel = 'Volver al consolidado' }: Props) {
+export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backLabel = 'Volver al consolidado', next }: Props) {
+  const [decided, setDecided] = useState(false)
+  // Al abrir una semana (también la «siguiente») se empieza por arriba, no donde se quedó la anterior.
+  const top = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    top.current?.scrollIntoView({ block: 'start' })
+  }, [])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState(false)
@@ -62,7 +71,9 @@ export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backL
     setSaving(true)
     setError(null)
     try {
-      onChange?.(await action())
+      const updated = await action()
+      onChange?.(updated)
+      if (updated.status !== week.status) setDecided(true)
       setRejecting(false)
       setCorrecting(null)
       setHistoryVersion((version) => version + 1)
@@ -74,7 +85,7 @@ export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backL
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-3 py-4 text-text min-[700px]:px-6">
+    <div ref={top} className="mx-auto max-w-page px-3 py-4 text-text min-[700px]:px-6">
       <button
         type="button"
         onClick={onBack}
@@ -83,7 +94,7 @@ export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backL
         <ArrowLeft size={16} aria-hidden="true" /> {backLabel}
       </button>
 
-      <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+      <section className="rounded-card border border-border bg-surface p-4 shadow-card">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold">{week.employeeName}</h1>
@@ -94,45 +105,55 @@ export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backL
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {week.status && (
-              <span className={`${TAG} text-xs ${STATUS_STYLES[week.status]}`}>
+              <Badge tone={STATUS_TONES[week.status]}>
                 {week.corrected ? 'Corregida' : STATUS_LABELS[week.status]}
-              </span>
+              </Badge>
             )}
             {canDecide && (
               <>
-                <button
-                  type="button"
+                {/* Mismos botones que el resto de aprobaciones: rechazar en rojo con borde y aprobar en el color de acción. */}
+                <Button
+                  variant="danger-outline"
                   disabled={saving}
                   onClick={() => {
                     setError(null)
                     setRejecting(true)
                   }}
-                  className="h-10 cursor-pointer rounded-lg border border-red-300 px-4 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
                 >
                   Rechazar
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void run(() => teamApi.approve(week.employeeId, week.weekStart))}
-                  className="h-10 cursor-pointer rounded-lg bg-brand-green px-4 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
-                >
-                  {saving && !rejecting ? 'Procesando…' : 'Aprobar semana'}
-                </button>
+                </Button>
+                <Button loading={saving && !rejecting} disabled={saving} onClick={() => void run(() => teamApi.approve(week.employeeId, week.weekStart))}>
+                  Aprobar semana
+                </Button>
               </>
             )}
           </div>
         </div>
 
+        {decided && week.status !== 'pending' && (
+          <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-control bg-accent-soft-strong px-3 py-2 text-sm">
+            <span className="font-semibold text-text">
+              {week.status === 'approved' ? 'Semana aprobada. Ya está disponible para RRHH.' : 'Semana rechazada. Volvió al colaborador para corregirla.'}
+            </span>
+            {next ? (
+              <Button size="sm" onClick={next.open}>
+                Siguiente: {next.label} ›
+              </Button>
+            ) : (
+              <span className="text-muted">No quedan semanas pendientes con este filtro.</span>
+            )}
+          </div>
+        )}
+
         {week.corrected && (
-          <p className="mt-3 rounded-lg bg-accent-soft-strong px-3 py-2 text-sm">
+          <p className="mt-3 rounded-control bg-accent-soft-strong px-3 py-2 text-sm">
             <strong>Corrección enviada.</strong>
             {week.correctionNote && ` ${week.correctionNote}`}
           </p>
         )}
 
         {error && !rejecting && !correcting && (
-          <p role="alert" className="mt-3 rounded-lg bg-red-100 px-3 py-2 text-sm font-medium text-red-800">
+          <p role="alert" className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-sm font-medium text-danger-ink">
             {error}
           </p>
         )}
@@ -148,7 +169,7 @@ export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backL
       </section>
 
       <h2 className="mt-5 mb-2 font-bold">Jornadas de la semana</h2>
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+      <div className="overflow-x-auto rounded-card border border-border bg-surface">
         <table className="w-full min-w-[760px] text-left text-sm">
           <thead className="border-b border-border text-xs text-muted">
             <tr>
@@ -175,7 +196,7 @@ export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backL
                 )
               }
               return (
-                <tr key={date} className={`border-b border-border align-top last:border-0 ${day.status === 'rejected' ? 'bg-red-50/60' : ''}`}>
+                <tr key={date} className={`border-b border-border align-top last:border-0 ${day.status === 'rejected' ? 'bg-danger-subtle' : ''}`}>
                   <td className="px-3 py-2 font-semibold whitespace-nowrap first-letter:uppercase">{dayLabel(date)}</td>
                   <td className="px-3 py-2">
                     <div>{day.projectCode}</div>
@@ -183,18 +204,22 @@ export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backL
                   </td>
                   <td className="px-3 py-2">{day.shiftType === 'activa' ? 'Activa' : 'Inactiva'}</td>
                   <td className="px-3 py-2 whitespace-nowrap tabular-nums">
-                    {formatTime(day.clockIn)} – {day.clockOut ? formatTime(day.clockOut) : '…'}
-                    {!day.complete && <span className={`${TAG} ml-1.5 bg-amber-100 text-amber-800`}>En curso</span>}
+                    {formatTime(day.clockIn)} –{' '}
+                    {day.clockOut ? (
+                      formatTime(day.clockOut)
+                    ) : isShiftInProgress(day.workDate) ? (
+                      'En curso'
+                    ) : (
+                      <span className="font-semibold text-warning-ink">Sin salida</span>
+                    )}
+                    {!day.complete && <Badge tone="warning" className="ml-1.5">En curso</Badge>}
                     {day.hoursEdited && (
                       <span className="ml-1.5 text-xs text-muted" title="Horario corregido a mano (ver historial)">editado</span>
                     )}
                     {offlineLabel(day) && (
-                      <span
-                        className={`${TAG} ml-1.5 bg-amber-100 text-amber-800`}
-                        title="La hora la puso el dispositivo, no el servidor"
-                      >
+                      <Badge tone="warning" className="ml-1.5" title="La hora la puso el dispositivo, no el servidor">
                         {offlineLabel(day)}
-                      </span>
+                      </Badge>
                     )}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">{formatMinutes(day.normal)}</td>
@@ -202,27 +227,27 @@ export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backL
                   <td className="px-3 py-2 text-right font-semibold tabular-nums">{formatMinutes(day.total)}</td>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap gap-1">
-                      {day.kind === 'holiday' && <span className={`${TAG} bg-accent-soft-strong text-accent`}>Festivo</span>}
-                      {day.kind === 'sunday' && <span className={`${TAG} bg-accent-soft-strong text-accent`}>Domingo</span>}
-                      {day.perDiem && <span className={`${TAG} bg-green-100 text-green-800`}>Dieta</span>}
-                      {day.status === 'rejected' && <span className={`${TAG} bg-red-100 text-red-800`}>Rechazado</span>}
-                      {day.correctionSentAt && <span className={`${TAG} bg-accent-soft-strong text-accent`}>Corregido</span>}
+                      {day.kind === 'holiday' && <Badge tone="accent">Festivo</Badge>}
+                      {day.kind === 'sunday' && <Badge tone="accent">Domingo</Badge>}
+                      {day.perDiem && <Badge tone="success">Dieta</Badge>}
+                      {day.status === 'rejected' && <Badge tone="danger">Rechazado</Badge>}
+                      {day.correctionSentAt && <Badge tone="accent">Corregido</Badge>}
                     </div>
-                    {day.rejectReason && <p className="mt-1 text-xs text-red-700">{day.rejectReason}</p>}
+                    {day.rejectReason && <p className="mt-1 text-xs text-danger-ink">{day.rejectReason}</p>}
                     {day.comment && <p className="mt-1 text-xs text-muted">«{day.comment}»</p>}
                   </td>
                   {!readOnly && (
                   <td className="px-2 py-1.5 text-right">
                     <button
                       type="button"
-                      title="Corregir jornada"
+                      title={day.status === 'approved' ? 'Corregir jornada (vuelve a pendiente)' : 'Corregir jornada'}
                       aria-label={`Corregir la jornada del ${dayLabel(date)}`}
                       disabled={saving}
                       onClick={() => {
                         setError(null)
                         setCorrecting(day)
                       }}
-                      className="cursor-pointer rounded-lg p-2 text-secondary hover:bg-accent-soft-strong disabled:opacity-50"
+                      className="cursor-pointer rounded-control p-2 text-secondary hover:bg-accent-soft-strong disabled:opacity-50"
                     >
                       <Pencil size={16} />
                     </button>
@@ -240,6 +265,12 @@ export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backL
       {correcting && (
         <CorrectEntryDialog
           day={correcting}
+          // Regla confirmada el 2026-11-13: corregir un día aprobado lo devuelve a pendiente.
+          notice={
+            correcting.status === 'approved'
+              ? { tone: 'warning', text: 'Este día ya está aprobado. Al guardar la corrección vuelve a pendiente y la semana tendrá que aprobarse de nuevo.' }
+              : null
+          }
           saving={saving}
           error={error}
           onClose={() => setCorrecting(null)}

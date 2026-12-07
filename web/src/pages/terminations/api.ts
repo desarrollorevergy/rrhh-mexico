@@ -1,4 +1,5 @@
 import { apiGet, apiPost } from '../../api/client.ts'
+import type { Tone } from '../../ui/index.ts'
 
 // Tipos, etiquetas y llamadas de Solicitudes de Baja (módulo 03).
 
@@ -141,13 +142,13 @@ export const STAGE_LABELS: Record<TerminationStage, string> = {
   cancelled: 'Cancelada',
 }
 
-export const STAGE_STYLES: Record<TerminationStage, string> = {
-  pending_direction: 'bg-amber-100 text-amber-800',
-  pending_debts: 'bg-amber-100 text-amber-800',
-  pending_hr: 'bg-amber-100 text-amber-800',
-  processed: 'bg-green-100 text-green-800',
-  rejected: 'bg-red-100 text-red-800',
-  cancelled: 'bg-gray-200 text-gray-700',
+export const STAGE_TONES: Record<TerminationStage, Tone> = {
+  pending_direction: 'warning',
+  pending_debts: 'warning',
+  pending_hr: 'warning',
+  processed: 'success',
+  rejected: 'danger',
+  cancelled: 'neutral',
 }
 
 /** Encuesta de salida, en el orden del documento funcional. */

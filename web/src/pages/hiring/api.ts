@@ -1,5 +1,6 @@
 import { apiGet, apiPost } from '../../api/client.ts'
-import type { ProgressItem } from '../shared/requests.tsx'
+import type { Tone } from '../../ui/index.ts'
+import type { ProgressItem } from '../../ui/index.ts'
 
 // Tipos, etiquetas y llamadas de Contratación (módulo 02).
 
@@ -169,12 +170,12 @@ export const CANDIDATE_STATUS_LABELS: Record<CandidateStatus, string> = {
   discarded: 'Descartado',
 }
 
-export const CANDIDATE_STATUS_STYLES: Record<CandidateStatus, string> = {
-  pending: 'bg-amber-100 text-amber-800',
-  shortlisted: 'bg-green-100 text-green-800',
-  selected: 'bg-indigo-100 text-indigo-800',
-  hired: 'bg-blue-100 text-blue-800',
-  discarded: 'bg-gray-200 text-gray-700',
+export const CANDIDATE_STATUS_TONES: Record<CandidateStatus, Tone> = {
+  pending: 'warning',
+  shortlisted: 'success',
+  selected: 'special',
+  hired: 'info',
+  discarded: 'neutral',
 }
 
 /** «1 de 2 plazas cubiertas · 3 candidatos · 1 por contratar». */
@@ -209,13 +210,13 @@ export const STAGE_LABELS: Record<HiringStage, string> = {
   cancelled: 'Cancelada',
 }
 
-export const STAGE_STYLES: Record<HiringStage, string> = {
-  pending_hr: 'bg-amber-100 text-amber-800',
-  pending_direction: 'bg-amber-100 text-amber-800',
-  authorized: 'bg-green-100 text-green-800',
-  filled: 'bg-blue-100 text-blue-800',
-  rejected: 'bg-red-100 text-red-800',
-  cancelled: 'bg-gray-200 text-gray-700',
+export const STAGE_TONES: Record<HiringStage, Tone> = {
+  pending_hr: 'warning',
+  pending_direction: 'warning',
+  authorized: 'success',
+  filled: 'info',
+  rejected: 'danger',
+  cancelled: 'neutral',
 }
 
 export function projectLabel(item: { projectCode: string; projectName: string | null }): string {

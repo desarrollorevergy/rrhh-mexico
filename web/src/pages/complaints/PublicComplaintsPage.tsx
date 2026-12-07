@@ -3,19 +3,31 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import logo from '../../assets/revergy-logo.png'
 import { ThemeToggle } from '../../layout/ThemeToggle.tsx'
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_BOX, INPUT, LABEL, messageOf } from '../admin/ui.ts'
-import { formatMoment } from '../shared/format.ts'
-import { CARD, Row, Section, TextSection } from '../shared/requests.tsx'
+import { messageOf } from '../admin/ui.ts'
 import {
   publicComplaintsApi,
   STATUS_LABELS,
-  STATUS_STYLES,
+  STATUS_TONES,
   TYPE_LABELS,
   type ComplaintType,
   type PublicComplaint,
 } from './api.ts'
+import {
+  Alert,
+  Badge,
+  Button,
+  CARD,
+  DetailRow,
+  DetailSection,
+  Eyebrow,
+  Field,
+  formatMoment,
+  Input,
+  Select,
+  Textarea,
+  TextSection,
+} from '../../ui/index.ts'
 
-const TEXTAREA = `${INPUT} h-auto py-2`
 const TYPES: ComplaintType[] = ['queja', 'sugerencia', 'denuncia_etica', 'denuncia_seguridad']
 
 type Mode = 'submit' | 'lookup'
@@ -78,7 +90,7 @@ function SubmitTab({ onLookupFolio }: { onLookupFolio: (folio: string) => void }
   if (created) {
     return (
       <div className={`${CARD} flex flex-col items-center gap-4 p-6 text-center min-[700px]:p-8`}>
-        <span className="flex size-14 items-center justify-center rounded-full bg-green-100 text-green-700">
+        <span className="flex size-14 items-center justify-center rounded-full bg-success-soft text-success-ink">
           <Check size={28} aria-hidden="true" />
         </span>
         <div>
@@ -88,25 +100,21 @@ function SubmitTab({ onLookupFolio }: { onLookupFolio: (folio: string) => void }
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-border bg-bg px-5 py-3">
+        <div className="flex flex-wrap items-center justify-center gap-2 rounded-card border border-border bg-bg px-5 py-3">
           <span className="font-mono text-2xl font-bold tracking-wider text-accent">{created.folio}</span>
-          <button
-            type="button"
-            onClick={() => void copyFolio(created.folio)}
-            className={`${BUTTON_SECONDARY} flex items-center gap-1.5`}
-          >
+          <Button variant="secondary" onClick={() => void copyFolio(created.folio)}>
             {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
             {copied ? 'Copiado' : 'Copiar folio'}
-          </button>
+          </Button>
         </div>
 
         <div className="mt-2 flex flex-wrap justify-center gap-2">
-          <button type="button" className={BUTTON_SECONDARY} onClick={() => onLookupFolio(created.folio)}>
+          <Button variant="secondary" onClick={() => onLookupFolio(created.folio)}>
             Consultar estatus de este folio
-          </button>
-          <button type="button" className={BUTTON_PRIMARY} onClick={() => setCreated(null)}>
+          </Button>
+          <Button onClick={() => setCreated(null)}>
             Enviar otro registro
-          </button>
+          </Button>
         </div>
       </div>
     )
@@ -115,26 +123,19 @@ function SubmitTab({ onLookupFolio }: { onLookupFolio: (folio: string) => void }
   return (
     <form onSubmit={(event) => void submit(event)} className={`${CARD} flex flex-col gap-4 p-5 min-[700px]:p-6`}>
       <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-2">
-        <div>
-          <label className={LABEL} htmlFor="complaint-type">Tipo de registro *</label>
-          <select
-            id="complaint-type"
-            required
-            className={INPUT}
+        <Field label="Tipo de registro" id="complaint-type" required>
+          <Select
             value={reportType}
             onChange={(event) => setReportType(event.target.value as ComplaintType)}
           >
             {TYPES.map((type) => (
               <option key={type} value={type}>{TYPE_LABELS[type]}</option>
             ))}
-          </select>
-        </div>
+          </Select>
+        </Field>
 
-        <div>
-          <label className={LABEL} htmlFor="complaint-dept">Departamento relacionado (opcional)</label>
-          <select
-            id="complaint-dept"
-            className={INPUT}
+        <Field label="Departamento relacionado" id="complaint-dept" optional>
+          <Select
             value={departmentId}
             onChange={(event) => setDepartmentId(event.target.value)}
           >
@@ -142,34 +143,32 @@ function SubmitTab({ onLookupFolio }: { onLookupFolio: (folio: string) => void }
             {departments.map((dept) => (
               <option key={dept.id} value={dept.id}>{dept.name}</option>
             ))}
-          </select>
-        </div>
+          </Select>
+        </Field>
       </div>
 
-      <div>
-        <label className={LABEL} htmlFor="complaint-description">Descripción detallada *</label>
-        <textarea
-          id="complaint-description"
-          required
+      <Field
+        label="Descripción detallada"
+        id="complaint-description"
+        required
+        hint={<>Mínimo 10 caracteres ({description.trim().length} / 4000). La carga de archivos adjuntos estará disponible más adelante.</>}
+      >
+        <Textarea
           minLength={10}
           maxLength={4000}
           rows={6}
           placeholder="Describe qué ocurrió, cuándo o tu propuesta de mejora. Si deseas mantener el anonimato, evita incluir tu nombre en el texto."
-          className={TEXTAREA}
           value={description}
           onChange={(event) => setDescription(event.target.value)}
         />
-        <p className="mt-1 text-xs text-muted">
-          Mínimo 10 caracteres ({description.trim().length} / 4000). La carga de archivos adjuntos estará disponible más adelante.
-        </p>
-      </div>
+      </Field>
 
-      {error && <p role="alert" className={ERROR_BOX}>{error}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
 
       <div className="flex justify-end">
-        <button type="submit" className={BUTTON_PRIMARY} disabled={saving || description.trim().length < 10}>
-          {saving ? 'Enviando…' : 'Enviar de forma anónima'}
-        </button>
+        <Button type="submit" loading={saving} disabled={description.trim().length < 10}>
+          Enviar de forma anónima
+        </Button>
       </div>
     </form>
   )
@@ -223,41 +222,37 @@ function LookupTab({ initialFolio }: { initialFolio: string }) {
   return (
     <div className="flex flex-col gap-4">
       <form onSubmit={submit} className={`${CARD} flex flex-col gap-3 p-5 sm:flex-row sm:items-end`}>
-        <div className="flex-1">
-          <label className={LABEL} htmlFor="lookup-folio">Folio único</label>
-          <input
-            id="lookup-folio"
-            required
+        <Field label="Folio único" id="lookup-folio" required className="flex-1">
+          <Input
             maxLength={20}
-            placeholder="Ej. BQ-7K4M-9P2X"
-            className={`${INPUT} font-mono uppercase`}
+            placeholder="Ej. BQ-7K4M-9P2X" className="font-mono uppercase"
             value={folio}
             onChange={(event) => setFolio(event.target.value)}
           />
-        </div>
-        <button type="submit" className={`${BUTTON_PRIMARY} flex items-center justify-center gap-1.5`} disabled={loading || !folio.trim()}>
+        </Field>
+        <Button type="submit"  disabled={loading || !folio.trim()}>
           <Search size={16} aria-hidden="true" />
           {loading ? 'Buscando…' : 'Consultar folio'}
-        </button>
+        </Button>
       </form>
 
-      {error && <p role="alert" className={ERROR_BOX}>{error}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
 
       {result && (
         <div className={`${CARD} flex flex-col gap-6 p-6`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="rounded-md border border-border px-2.5 py-1 font-mono text-sm font-bold">{result.folio}</span>
-            <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${STATUS_STYLES[result.status]}`}>
+            <span className="rounded-tag border border-border px-2.5 py-1 font-mono text-sm font-bold">{result.folio}</span>
+            <Badge tone={STATUS_TONES[result.status]}>
               {STATUS_LABELS[result.status]}
-            </span>
+            </Badge>
           </div>
 
-          <Section title="Estado del caso">
-            <Row label="Tipo de registro" value={TYPE_LABELS[result.reportType]} />
-            <Row label="Departamento" value={result.departmentName ?? 'General / Sin especificar'} />
-            <Row label="Fecha de envío" value={formatMoment(result.createdAt)} />
-            <Row label="Última actualización" value={formatMoment(result.updatedAt)} />
-          </Section>
+          <DetailSection title="Estado del caso">
+            <DetailRow label="Tipo de registro" value={TYPE_LABELS[result.reportType]} />
+            <DetailRow label="Departamento" value={result.departmentName ?? 'General / Sin especificar'} />
+            <DetailRow label="Fecha de envío" value={formatMoment(result.createdAt)} />
+            <DetailRow label="Última actualización" value={formatMoment(result.updatedAt)} />
+          </DetailSection>
 
           <TextSection
             title="Respuesta / seguimiento de RRHH y Comité de Ética"
@@ -284,23 +279,23 @@ export default function PublicComplaintsPage() {
     <div className="flex min-h-dvh flex-col bg-bg text-text">
       <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-4 min-[700px]:px-10">
         <div className="flex items-center gap-3">
-          <span className="flex h-11 shrink-0 items-center rounded-lg in-data-[theme=dark]:bg-white in-data-[theme=dark]:px-2">
+          <span className="flex h-11 shrink-0 items-center rounded-control in-data-[theme=dark]:bg-white in-data-[theme=dark]:px-2">
             <img src={logo} alt="Revergy" className="h-11 w-[130px] object-contain" />
           </span>
           <span className="hidden rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent sm:inline-flex">
-            Canal confidencial y 100 % anónimo
+            Canal confidencial y 100&nbsp;% anónimo
           </span>
         </div>
         <ThemeToggle />
       </header>
 
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6 min-[700px]:px-8">
+      <main className="mx-auto flex w-full max-w-form flex-1 flex-col gap-4 px-4 py-6 min-[700px]:px-8">
         <div>
-          <p className="text-[13px] font-bold text-accent">ÉTICA Y TRANSPARENCIA</p>
-          <h1 className="text-2xl font-bold">Buzón de Quejas y Sugerencias</h1>
+          <Eyebrow always>ÉTICA Y TRANSPARENCIA</Eyebrow>
+          <h1 className="text-page-title">Buzón de Quejas y Sugerencias</h1>
         </div>
 
-        <div className="flex items-start gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-secondary">
+        <div className="flex items-start gap-3 rounded-card border border-border bg-surface px-4 py-3 text-sm text-secondary">
           <ShieldCheck size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />
           <p>
             Este buzón no requiere iniciar sesión y <strong>no registra tu identidad, correo electrónico ni dirección IP</strong>. Lo atienden

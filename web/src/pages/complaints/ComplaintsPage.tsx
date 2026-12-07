@@ -2,38 +2,50 @@ import { ExternalLink, Lock, MessageSquare, ShieldCheck } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/authContext.ts'
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_BOX, messageOf } from '../admin/ui.ts'
-import { formatMoment } from '../shared/format.ts'
-import { CARD, ListRow } from '../shared/requests.tsx'
-import { FilterSelect, PendingPill, ResultCount, SearchBox, Toolbar } from '../shared/toolbar.tsx'
+import { messageOf } from '../admin/ui.ts'
 import {
   canAccessComplaintsInbox,
   complaintsApi,
   STATUS_LABELS,
-  STATUS_STYLES,
+  STATUS_TONES,
   TYPE_LABELS,
-  TYPE_STYLES,
+  TYPE_TONES,
   type ComplaintStatus,
   type ComplaintSummary,
   type ComplaintType,
 } from './api.ts'
+import {
+  Alert,
+  Badge,
+  buttonClasses,
+  CARD,
+  Eyebrow,
+  FilterSelect,
+  formatMoment,
+  ListRow,
+  ListSkeleton,
+  PendingPill,
+  ResultCount,
+  SearchBox,
+  Toolbar,
+} from '../../ui/index.ts'
 
 type StatusFilter = 'open' | 'all' | ComplaintStatus
 type TypeFilter = 'all' | ComplaintType
 
 function StatusBadge({ status }: { status: ComplaintStatus }) {
   return (
-    <span className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLES[status]}`}>
+    <Badge tone={STATUS_TONES[status]}>
       {STATUS_LABELS[status]}
-    </span>
+    </Badge>
   )
 }
 
 function TypeBadge({ type }: { type: ComplaintType }) {
   return (
-    <span className={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${TYPE_STYLES[type]}`}>
+    <Badge tone={TYPE_TONES[type]}>
       {TYPE_LABELS[type]}
-    </span>
+    </Badge>
   )
 }
 
@@ -76,13 +88,13 @@ function PrivateInbox() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-[13px] font-bold text-accent">BUZÓN DE QUEJAS · BANDEJA PRIVADA</p>
-          <h1 className="text-2xl font-bold">Registros Confidenciales</h1>
+          <Eyebrow>BUZÓN DE QUEJAS</Eyebrow>
+          <h1 className="text-page-title">Registros confidenciales</h1>
           <p className="mt-0.5 text-sm text-muted">Acceso exclusivo para Recursos Humanos y Comité de Ética.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {items && <PendingPill count={openCount} label="en atención" empty="Todo atendido" />}
-          <Link to="/buzon-anonimo" target="_blank" rel="noreferrer" className={`${BUTTON_SECONDARY} flex items-center gap-1.5`}>
+          <Link to="/buzon-anonimo" target="_blank" rel="noreferrer" className={buttonClasses({ variant: 'secondary' })}>
             Formulario público <ExternalLink size={15} aria-hidden="true" />
           </Link>
         </div>
@@ -111,7 +123,8 @@ function PrivateInbox() {
         />
       </Toolbar>
 
-      {error && <p role="alert" className={ERROR_BOX}>{error}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
+      {!items && !error && <ListSkeleton />}
 
       {items && (
         <>
@@ -126,7 +139,7 @@ function PrivateInbox() {
               key={item.id}
               to={`/buzon/${item.id}`}
               leading={
-                <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent">
                   <MessageSquare size={18} />
                 </span>
               }
@@ -157,7 +170,7 @@ export default function ComplaintsPage() {
 
   if (canAccessComplaintsInbox(roles)) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-6 text-text min-[700px]:px-8">
+      <div className="mx-auto max-w-wide px-4 py-6 text-text min-[700px]:px-8">
         <PrivateInbox />
       </div>
     )
@@ -166,16 +179,16 @@ export default function ComplaintsPage() {
   const isDirectAdmin = roles.includes('admin')
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-8 text-text">
+    <div className="mx-auto flex max-w-form flex-col gap-4 px-4 py-8 text-text">
       <div className={`${CARD} flex flex-col gap-4 p-6 min-[700px]:p-8`}>
         <div className="flex items-center gap-3">
           <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
             {isDirectAdmin ? <Lock size={24} aria-hidden="true" /> : <ShieldCheck size={24} aria-hidden="true" />}
           </span>
           <div>
-            <p className="text-[13px] font-bold text-accent">BUZÓN DE QUEJAS Y SUGERENCIAS</p>
+            <Eyebrow>BUZÓN DE QUEJAS</Eyebrow>
             <h1 className="text-xl font-bold">
-              {isDirectAdmin ? 'Bandeja reservada a RRHH y Comité de Ética' : 'Canal confidencial y 100 % anónimo'}
+              {isDirectAdmin ? 'Bandeja reservada a RRHH y Comité de Ética' : 'Canal confidencial y 100\u00a0% anónimo'}
             </h1>
           </div>
         </div>
@@ -183,8 +196,8 @@ export default function ComplaintsPage() {
         {isDirectAdmin ? (
           <p className="text-sm text-secondary">
             Por confidencialidad, el rol <strong>Administrador</strong> no tiene acceso directo a la bandeja de quejas. Si necesitas mostrar
-            el panel de atención, elige <strong>«Ver como RRHH»</strong> o <strong>«Ver como Comité de Ética»</strong> en el selector de la
-            cabecera.
+            el panel de atención, abre el menú de tu cuenta y en <strong>«Ver la plataforma como»</strong> elige <strong>RRHH</strong> o{' '}
+            <strong>Comité de Ética</strong>.
           </p>
         ) : (
           <p className="text-sm text-secondary">
@@ -194,10 +207,10 @@ export default function ComplaintsPage() {
         )}
 
         <div className="flex flex-wrap gap-2 pt-1">
-          <Link to="/buzon-anonimo" className={`${BUTTON_PRIMARY} flex items-center gap-1.5`}>
+          <Link to="/buzon-anonimo" className={buttonClasses()}>
             Ir al formulario anónimo
           </Link>
-          <Link to="/buzon-anonimo?modo=consulta" className={`${BUTTON_SECONDARY} flex items-center gap-1.5`}>
+          <Link to="/buzon-anonimo?modo=consulta" className={buttonClasses({ variant: 'secondary' })}>
             Consultar estatus por folio
           </Link>
         </div>

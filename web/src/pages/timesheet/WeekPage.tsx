@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CommentDialog } from './CommentDialog.tsx'
@@ -5,18 +6,22 @@ import { CorrectEntryDialog } from './CorrectEntryDialog.tsx'
 import {
   formatMinutes,
   formatTime,
+  isShiftInProgress,
   offlineLabel,
   parseDateKey,
   STATUS_LABELS,
-  STATUS_STYLES,
+  STATUS_TONES,
   timesheetApi,
   weekLabel,
   type EntryCorrection,
   type WeekDay,
   type WeekView,
 } from './api.ts'
+import { Badge, CARD, Dialog, Field, PageHeader, Textarea } from '../../ui/index.ts'
 
-const CARD = 'rounded-2xl border border-border bg-surface shadow-sm'
+const WEEK_ARROW =
+  'flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-control border border-border bg-surface text-secondary hover:bg-accent-soft-strong hover:text-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent'
+
 const CHIP = 'max-w-full cursor-pointer truncate rounded-full border px-2.5 py-1 text-xs font-medium'
 
 const dayLabel = (date: string) =>
@@ -34,9 +39,9 @@ function messageOf(cause: unknown): string {
 
 function Kpi({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (
-    <div className={`min-w-0 rounded-lg px-0.5 py-1.5 text-center ${strong ? 'bg-accent-soft-strong' : 'bg-bg'}`}>
-      <span className="block truncate text-[11px] font-semibold text-muted">{label}</span>
-      <strong className={`text-[15px] tabular-nums ${strong ? 'text-accent' : 'text-text'}`}>{value}</strong>
+    <div className={`min-w-0 rounded-control px-0.5 py-1.5 text-center ${strong ? 'bg-accent-soft-strong' : 'bg-bg'}`}>
+      <span className="block truncate text-xs font-semibold text-muted">{label}</span>
+      <strong className={`text-base tabular-nums ${strong ? 'text-accent' : 'text-text'}`}>{value}</strong>
     </div>
   )
 }
@@ -140,11 +145,17 @@ export default function WeekPage() {
   const reasons = [...new Set(rejectedDays.map((day) => day.rejectReason).filter(Boolean))]
   const sentAt = shown?.status === 'pending' ? shown.days.map((day) => day.correctionSentAt).filter(Boolean).sort().at(-1) : undefined
   const otherRejected = rejectedWeeks.filter((weekStart) => weekStart !== selected)
+  // Semana anterior y siguiente entre las disponibles (las flechas evitan abrir la lista para ir de una en una).
+  const ordered = [...weeks].sort()
+  const position = selected ? ordered.indexOf(selected) : -1
+  const previousWeek = position > 0 ? ordered[position - 1] : null
+  const nextWeek = position >= 0 && position < ordered.length - 1 ? ordered[position + 1] : null
 
   return (
-    <div className="mx-auto flex max-w-md flex-col gap-3 px-3 py-4">
+    <div className="mx-auto flex max-w-dialog flex-col gap-3 px-3 py-4">
+      <PageHeader eyebrow="PARTE DE HORAS" title="Mi semana" />
       {otherRejected.length > 0 && (
-        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-card border border-danger-line bg-danger-subtle px-3 py-2 text-sm text-danger-ink">
           <strong>Semana rechazada</strong>
           {otherRejected.map((weekStart) => (
             <button
@@ -160,13 +171,23 @@ export default function WeekPage() {
       )}
 
       <section className={`${CARD} px-3.5 py-3`} aria-label="Resumen de la semana">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={!previousWeek}
+            onClick={() => previousWeek && setSelected(previousWeek)}
+            aria-label="Semana anterior"
+            title="Semana anterior"
+            className={WEEK_ARROW}
+          >
+            <ChevronLeft size={18} aria-hidden="true" />
+          </button>
           <select
             id="week-select"
             aria-label="Período semanal"
             value={selected ?? ''}
             onChange={(event) => setSelected(event.target.value)}
-            className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 text-sm font-semibold text-text focus-visible:outline-2 focus-visible:outline-accent"
+            className="h-10 min-w-0 flex-1 rounded-control border border-border bg-surface px-2 text-sm font-semibold text-text focus-visible:outline-2 focus-visible:outline-accent"
           >
             {weeks.map((weekStart) => (
               <option key={weekStart} value={weekStart}>
@@ -175,15 +196,27 @@ export default function WeekPage() {
               </option>
             ))}
           </select>
-          {shown?.status && (
-            <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLES[shown.status]}`}>
-              {STATUS_LABELS[shown.status]}
-            </span>
-          )}
+          <button
+            type="button"
+            disabled={!nextWeek}
+            onClick={() => nextWeek && setSelected(nextWeek)}
+            aria-label="Semana siguiente"
+            title="Semana siguiente"
+            className={WEEK_ARROW}
+          >
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
         </div>
+        {shown?.status && (
+          <div className="mt-2 flex justify-center">
+            <Badge tone={STATUS_TONES[shown.status]}>
+              {STATUS_LABELS[shown.status]}
+            </Badge>
+          </div>
+        )}
 
         {shown?.status === 'rejected' && (
-          <div role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+          <div role="alert" className="mt-3 rounded-control bg-danger-subtle px-3 py-2 text-sm text-danger-ink">
             {reasons.map((reason) => (
               <p key={reason}>{reason}</p>
             ))}
@@ -195,7 +228,7 @@ export default function WeekPage() {
                 setNote('')
                 setSending(true)
               }}
-              className="mt-2 h-10 w-full cursor-pointer rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white disabled:opacity-50"
+              className="mt-2 h-10 w-full cursor-pointer rounded-control bg-primary px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
             >
               Enviar corrección
             </button>
@@ -218,7 +251,7 @@ export default function WeekPage() {
       </section>
 
       {error && (
-        <p role="alert" className="rounded-lg bg-red-100 px-3 py-2 text-sm font-medium text-red-800">
+        <p role="alert" className="rounded-control bg-danger-soft px-3 py-2 text-sm font-medium text-danger-ink">
           {error}
         </p>
       )}
@@ -236,39 +269,50 @@ export default function WeekPage() {
           // Solo se etiqueta el día si su estado difiere del de la semana.
           const showStatus = rejected || day.status !== shown.status
           return (
-            <article key={day.id} className={`${CARD} px-3.5 py-2.5 ${rejected ? 'border-red-300' : ''}`}>
+            <article key={day.id} className={`${CARD} px-3.5 py-2.5 ${rejected ? 'border-danger-line' : ''}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-1.5 font-semibold text-text">
                     <span className="first-letter:uppercase">{dayLabel(day.workDate)}</span>
                     {day.kind === 'holiday' && (
-                      <span className="rounded-full bg-accent-soft-strong px-2 py-0.5 text-[11px] font-semibold text-accent">Festivo</span>
+                      <span className="rounded-full bg-accent-soft-strong px-2 py-0.5 text-xs font-semibold text-accent">Festivo</span>
                     )}
                     {showStatus && (
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLES[day.status]}`}>
+                      <Badge tone={STATUS_TONES[day.status]}>
                         {STATUS_LABELS[day.status]}
-                      </span>
+                      </Badge>
                     )}
                   </p>
-                  <p className="truncate text-sm text-muted" title={day.projectName ?? undefined}>
-                    {day.projectCode}
-                    {day.perDiem && ' · Dieta'}
-                    {day.shiftType === 'inactiva' && ' · Inactiva'}
+                  <p className="truncate text-sm text-secondary" title={[day.projectCode, day.projectName].filter(Boolean).join(' · ')}>
+                    <span className="font-medium">{day.projectCode}</span>
+                    {day.projectName && <span className="text-muted"> · {day.projectName}</span>}
                   </p>
+                  {(day.perDiem || day.shiftType === 'inactiva') && (
+                    <p className="text-xs text-muted">
+                      {[day.perDiem && 'Dieta', day.shiftType === 'inactiva' && 'Jornada inactiva'].filter(Boolean).join(' · ')}
+                    </p>
+                  )}
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="text-sm text-text tabular-nums">
-                    {formatTime(day.clockIn)} – {day.clockOut ? formatTime(day.clockOut) : 'En curso'}
+                    {formatTime(day.clockIn)} –{' '}
+                    {day.clockOut ? (
+                      formatTime(day.clockOut)
+                    ) : isShiftInProgress(day.workDate) ? (
+                      'En curso'
+                    ) : (
+                      <span className="font-semibold text-warning-ink">Sin salida</span>
+                    )}
                   </p>
                   <p className="font-bold text-text tabular-nums">
                     {day.complete ? formatMinutes(day.total) : '—'}
                     {day.hoursEdited && <span className="font-normal text-muted"> · editado</span>}
                   </p>
-                  {offlineLabel(day) && <p className="text-xs font-medium text-amber-700">{offlineLabel(day)}</p>}
+                  {offlineLabel(day) && <p className="text-xs font-medium text-warning-ink">{offlineLabel(day)}</p>}
                 </div>
               </div>
 
-              {rejected && day.rejectReason && <p className="mt-1.5 text-xs text-red-700">{day.rejectReason}</p>}
+              {rejected && day.rejectReason && <p className="mt-1.5 text-xs text-danger-ink">{day.rejectReason}</p>}
 
               {(day.comment || editable) && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -293,7 +337,7 @@ export default function WeekPage() {
                         setDialogError(null)
                         setCorrectDay(day)
                       }}
-                      className={`${CHIP} border-red-300 bg-red-50 font-semibold text-red-700`}
+                      className={`${CHIP} border-danger-line bg-danger-subtle font-semibold text-danger-ink`}
                     >
                       Corregir
                     </button>
@@ -319,7 +363,7 @@ export default function WeekPage() {
       {correctDay && (
         <CorrectEntryDialog
           day={correctDay}
-          notice={correctDay.rejectReason}
+          notice={correctDay.rejectReason ? { tone: 'danger', title: 'Motivo del rechazo', text: correctDay.rejectReason } : null}
           saving={saving}
           error={dialogError}
           onSave={saveCorrection}
@@ -328,49 +372,19 @@ export default function WeekPage() {
       )}
 
       {sending && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 min-[520px]:items-center">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="send-title"
-            className="w-full max-w-md rounded-2xl border border-border bg-surface p-4 text-text shadow-xl"
-          >
-            <h2 id="send-title" className="text-lg font-bold">Enviar corrección</h2>
-            <p className="text-sm text-muted">Los días rechazados vuelven a tu supervisor para que los revise.</p>
-            <textarea
-              id="send-note"
-              rows={3}
-              maxLength={1000}
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              placeholder="Nota para tu supervisor (opcional)"
-              className="mt-3 w-full rounded-lg border border-border bg-surface p-3 text-sm text-text placeholder:text-faint focus-visible:outline-2 focus-visible:outline-accent"
-            />
-            {dialogError && (
-              <p role="alert" className="mt-2 rounded-lg bg-red-100 px-3 py-2 text-sm font-medium text-red-800">
-                {dialogError}
-              </p>
-            )}
-            <div className="mt-3 flex justify-end gap-2">
-              <button
-                type="button"
-                className="h-10 cursor-pointer rounded-lg border border-border px-4 text-sm font-semibold text-text"
-                onClick={() => setSending(false)}
-                disabled={saving}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                className="h-10 cursor-pointer rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white disabled:opacity-50"
-                onClick={sendCorrection}
-              >
-                {saving ? 'Enviando…' : 'Enviar'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <Dialog
+          title="Enviar corrección"
+          description="Los días rechazados vuelven a tu supervisor para que los revise."
+          confirmLabel="Enviar corrección"
+          busy={saving}
+          error={dialogError}
+          onConfirm={sendCorrection}
+          onClose={() => setSending(false)}
+        >
+          <Field label="Nota para tu supervisor" optional>
+            <Textarea maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
+          </Field>
+        </Dialog>
       )}
     </div>
   )

@@ -1,4 +1,5 @@
 import { apiGet, apiPost } from '../../api/client.ts'
+import type { Tone } from '../../ui/index.ts'
 
 export type AbsenceType = 'vacation' | 'sick_leave'
 
@@ -48,6 +49,14 @@ export interface AbsencePreview {
 }
 
 /** Una solicitud vista por quien la revisa (supervisor o RRHH). */
+export interface ReviewOverlap {
+  employeeName: string
+  type: AbsenceType
+  startDate: string
+  endDate: string
+  status: 'pending' | 'approved'
+}
+
 export interface ReviewItem {
   id: number
   employeeId: number
@@ -65,6 +74,10 @@ export interface ReviewItem {
   canDecide: boolean
   /** RRHH puede cancelar una solicitud ya aprobada. */
   canCancelApproved: boolean
+  /** Solo en las que te toca decidir y solo vacaciones: saldo con esta solicitud ya descontada. */
+  balance: { available: number; entitlement: number } | null
+  /** Solo en las que te toca decidir: compañeros del mismo responsable que faltan algún día de esas fechas. */
+  overlaps: ReviewOverlap[]
 }
 
 export interface BalanceAdjustment {
@@ -105,12 +118,12 @@ export const STATUS_LABELS: Record<AbsenceStatus, string> = {
   cancelled: 'Cancelada',
 }
 
-export const STATUS_STYLES: Record<AbsenceStatus, string> = {
-  pending_supervisor: 'bg-amber-100 text-amber-800',
-  pending_hr: 'bg-amber-100 text-amber-800',
-  approved: 'bg-green-100 text-green-800',
-  rejected: 'bg-red-100 text-red-800',
-  cancelled: 'bg-gray-200 text-gray-700',
+export const STATUS_TONES: Record<AbsenceStatus, Tone> = {
+  pending_supervisor: 'warning',
+  pending_hr: 'warning',
+  approved: 'success',
+  rejected: 'danger',
+  cancelled: 'neutral',
 }
 
 /** «23 nov 2026» a partir de AAAA-MM-DD, sin depender de la zona horaria. */

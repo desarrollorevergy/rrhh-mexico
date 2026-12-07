@@ -1,20 +1,36 @@
-import { ArrowRight, Search, Stethoscope, TreePalm } from 'lucide-react'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { ArrowRight, Stethoscope, TreePalm } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { hasRole, useAuth } from '../../auth/authContext.ts'
-import { Avatar } from '../admin/EmployeesTab.tsx'
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_BOX, INPUT, LABEL, messageOf } from '../admin/ui.ts'
+import { messageOf } from '../admin/ui.ts'
 import {
   absencesApi,
   daysLabel,
   formatDate,
   STATUS_LABELS,
-  STATUS_STYLES,
+  STATUS_TONES,
   TYPE_LABELS,
   type AbsenceStatus,
   type ReviewItem,
 } from './api.ts'
-
-const CARD = 'rounded-2xl border border-border bg-surface shadow-sm'
+import {
+  Alert,
+  Avatar,
+  Badge,
+  Button,
+  CARD,
+  Dialog,
+  EmptyState,
+  Field,
+  FilterSelect,
+  Page,
+  PageHeader,
+  PageSkeleton,
+  PendingPill,
+  ResultCount,
+  SearchBox,
+  Textarea,
+  Toolbar,
+} from '../../ui/index.ts'
 
 const TYPE_ICONS = { vacation: TreePalm, sick_leave: Stethoscope }
 
@@ -27,8 +43,40 @@ interface ReasonDialog {
 }
 
 const DIALOG_TEXT = {
-  reject: { title: 'Rechazar solicitud', label: 'Motivo del rechazo', button: 'Rechazar', note: 'El rechazo es definitivo: el colaborador tendrá que hacer una solicitud nueva.' },
+  reject: { title: 'Rechazar solicitud', label: 'Motivo del rechazo', button: 'Rechazar solicitud', note: 'El rechazo es definitivo: el colaborador tendrá que hacer una solicitud nueva.' },
   cancel: { title: 'Cancelar solicitud aprobada', label: 'Motivo de la cancelación', button: 'Cancelar solicitud', note: 'La ausencia deja de contar y, si eran vacaciones, los días vuelven al saldo.' },
+}
+
+/** Lo que ayuda a decidir: saldo que le quedará y quién más del equipo falta esos días. */
+function DecisionContext({ item }: { item: ReviewItem }) {
+  return (
+    <div className="mt-3 flex flex-col gap-1.5 border-t border-border pt-3 text-xs">
+      {item.type === 'vacation' && (
+        <p className={item.balance && item.balance.available < 0 ? 'font-semibold text-danger-ink' : 'text-secondary'}>
+          <span className="font-semibold">Saldo:</span>{' '}
+          {item.balance
+            ? `le quedarán ${daysLabel(item.balance.available)} de ${daysLabel(item.balance.entitlement)} de su año de servicio${item.balance.available < 0 ? ' (saldo negativo)' : ''}.`
+            : 'sin fecha de ingreso en su ficha, no hay saldo calculado.'}
+        </p>
+      )}
+      {item.overlaps.length === 0 ? (
+        <p className="text-muted">Nadie más de su equipo falta esos días.</p>
+      ) : (
+        <div className="text-secondary">
+          <span className="font-semibold">También faltan de su equipo:</span>
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {item.overlaps.map((overlap) => (
+              <li key={`${overlap.employeeName}-${overlap.startDate}`}>
+                {overlap.employeeName} · {TYPE_LABELS[overlap.type].toLowerCase()} {formatDate(overlap.startDate)}
+                {overlap.startDate !== overlap.endDate && ` – ${formatDate(overlap.endDate)}`}
+                {overlap.status === 'pending' && <span className="text-muted"> (pendiente)</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
 }
 
 // Solicitudes por revisar: las de su equipo para el supervisor, todas para RRHH.
@@ -93,8 +141,7 @@ export default function ReviewPage() {
     setDialog({ item, action })
   }
 
-  const submitDialog = async (event: FormEvent) => {
-    event.preventDefault()
+  const submitDialog = async () => {
     if (!dialog) return
     setBusyId(dialog.item.id)
     setDialogError(null)
@@ -114,64 +161,42 @@ export default function ReviewPage() {
 
   if (loadError) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-6 min-[700px]:px-8">
-        <p className={ERROR_BOX}>{loadError}</p>
-      </div>
+      <Page>
+        <Alert tone="danger">{loadError}</Alert>
+      </Page>
     )
   }
-  if (!items) return null
+  if (!items) return <PageSkeleton />
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6 text-text min-[700px]:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-[13px] font-bold text-accent">VACACIONES / AUSENTISMOS</p>
-          <h1 className="text-2xl font-bold">Solicitudes</h1>
-          <p className="mt-0.5 text-sm text-muted">
-            {isHr ? 'Todas las solicitudes de la empresa.' : 'Solicitudes de tu equipo.'}
-          </p>
-        </div>
-        {/* Contador destacado: lo primero que busca quien aprueba. */}
-        <div
-          className={`rounded-xl px-4 py-2 text-sm font-semibold ${
-            pendingCount === 0 ? 'bg-accent-soft text-muted' : 'bg-amber-100 text-amber-800'
-          }`}
-        >
-          {pendingCount === 0 ? 'Nada por decidir' : `${pendingCount} por decidir`}
-        </div>
-      </div>
+    <Page>
+      <PageHeader
+        eyebrow="VACACIONES / AUSENTISMOS"
+        title="Solicitudes"
+        subtitle={isHr ? 'Todas las solicitudes de la empresa.' : 'Solicitudes de tu equipo.'}
+        // Contador destacado: lo primero que busca quien aprueba.
+        actions={<PendingPill count={pendingCount} label="por decidir" empty="Nada por decidir" />}
+      />
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative min-w-0 flex-1">
-          <Search size={16} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
-          <input
-            type="search"
-            aria-label="Buscar persona"
-            placeholder="Buscar por nombre o departamento"
-            className={`${INPUT} pl-9`}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
-        {/* Ancho fijo en el contenedor: INPUT trae `w-full`. */}
-        <div className="sm:w-56">
-          <select aria-label="Filtrar por estado" className={INPUT} value={filter} onChange={(event) => setFilter(event.target.value as Filter)}>
-            <option value="mine">Por decidir</option>
-            <option value="all">Todas</option>
-            {(Object.keys(STATUS_LABELS) as AbsenceStatus[]).map((status) => (
-              <option key={status} value={status}>{STATUS_LABELS[status]}</option>
-            ))}
-          </select>
-        </div>
-      </div>
+      <Toolbar>
+        <SearchBox label="Buscar persona" placeholder="Buscar por nombre o departamento" value={search} onChange={setSearch} />
+        <FilterSelect
+          label="Filtrar por estado"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'mine', label: 'Por decidir' },
+            { value: 'all', label: 'Todas' },
+            ...(Object.keys(STATUS_LABELS) as AbsenceStatus[]).map((status) => ({ value: status, label: STATUS_LABELS[status] })),
+          ]}
+        />
+      </Toolbar>
 
-      {actionError && <p role="alert" className={ERROR_BOX}>{actionError}</p>}
+      {actionError && <Alert tone="danger">{actionError}</Alert>}
 
-      <p className="-mb-2 text-xs text-muted">
-        {visible.length === 1 ? '1 solicitud' : `${visible.length} solicitudes`}
-      </p>
+      <ResultCount count={visible.length} singular="solicitud" plural="solicitudes" />
 
-      {visible.length === 0 && <p className={`${CARD} p-6 text-center text-sm text-muted`}>No hay solicitudes con este filtro.</p>}
+      {visible.length === 0 && <EmptyState>No hay solicitudes con este filtro.</EmptyState>}
 
       {visible.map((item) => {
         const TypeIcon = TYPE_ICONS[item.type]
@@ -191,8 +216,8 @@ export default function ReviewPage() {
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <span
                   aria-hidden="true"
-                  className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
-                    item.type === 'vacation' ? 'bg-accent-soft text-accent' : 'bg-red-100 text-red-700'
+                  className={`flex size-9 shrink-0 items-center justify-center rounded-control ${
+                    item.type === 'vacation' ? 'bg-accent-soft text-accent' : 'bg-danger-soft text-danger-ink'
                   }`}
                 >
                   <TypeIcon size={18} />
@@ -218,30 +243,32 @@ export default function ReviewPage() {
 
               {/* Estado y acciones */}
               <div className="flex flex-wrap items-center justify-between gap-2 md:justify-end">
-                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLES[item.status]}`}>
+                <Badge tone={STATUS_TONES[item.status]}>
                   {STATUS_LABELS[item.status]}
-                </span>
+                </Badge>
                 {(item.canDecide || item.canCancelApproved) && (
                   <div className="flex flex-wrap justify-end gap-2">
                     {item.canDecide && (
                       <>
-                        <button type="button" className={BUTTON_SECONDARY} disabled={busyId === item.id} onClick={() => openDialog(item, 'reject')}>
+                        <Button variant="danger-outline" disabled={busyId === item.id} onClick={() => openDialog(item, 'reject')}>
                           Rechazar
-                        </button>
-                        <button type="button" className={BUTTON_PRIMARY} disabled={busyId === item.id} onClick={() => void approve(item)}>
-                          {busyId === item.id ? 'Guardando…' : 'Aprobar'}
-                        </button>
+                        </Button>
+                        <Button loading={busyId === item.id} onClick={() => void approve(item)}>
+                          Aprobar
+                        </Button>
                       </>
                     )}
                     {item.canCancelApproved && (
-                      <button type="button" className={BUTTON_SECONDARY} disabled={busyId === item.id} onClick={() => openDialog(item, 'cancel')}>
+                      <Button variant="ghost" disabled={busyId === item.id} onClick={() => openDialog(item, 'cancel')}>
                         Cancelar solicitud
-                      </button>
+                      </Button>
                     )}
                   </div>
                 )}
               </div>
             </div>
+
+            {item.canDecide && <DecisionContext item={item} />}
 
             {(item.comment || item.reason) && (
               <div className="mt-3 flex flex-col gap-2 border-t border-border pt-3 text-xs">
@@ -251,7 +278,7 @@ export default function ReviewPage() {
                   </p>
                 )}
                 {item.reason && (
-                  <p className="rounded-lg bg-red-100 px-2 py-1 font-medium text-red-800">Motivo: {item.reason}</p>
+                  <p className="rounded-control bg-danger-soft px-2 py-1 font-medium text-danger-ink">Motivo: {item.reason}</p>
                 )}
               </div>
             )}
@@ -260,39 +287,22 @@ export default function ReviewPage() {
       })}
 
       {dialog && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4">
-          <form
-            onSubmit={(event) => void submitDialog(event)}
-            aria-label={DIALOG_TEXT[dialog.action].title}
-            className="mt-10 w-full max-w-md rounded-2xl border border-border bg-surface p-5 text-text shadow-xl"
-          >
-            <h2 className="text-lg font-bold">{DIALOG_TEXT[dialog.action].title}</h2>
-            <p className="mt-1 text-sm text-muted">
-              {dialog.item.employeeName}: {TYPE_LABELS[dialog.item.type].toLowerCase()} del {formatDate(dialog.item.startDate)} al{' '}
-              {formatDate(dialog.item.endDate)} ({daysLabel(dialog.item.days)}). {DIALOG_TEXT[dialog.action].note}
-            </p>
-            <label className={`${LABEL} mt-4`} htmlFor="review-reason">{DIALOG_TEXT[dialog.action].label}</label>
-            <textarea
-              id="review-reason"
-              required
-              maxLength={1000}
-              rows={3}
-              className={`${INPUT} h-auto py-2`}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
-            {dialogError && <p role="alert" className={`${ERROR_BOX} mt-3`}>{dialogError}</p>}
-            <div className="mt-5 flex justify-end gap-2">
-              <button type="button" className={BUTTON_SECONDARY} onClick={() => setDialog(null)} disabled={busyId !== null}>
-                Volver
-              </button>
-              <button type="submit" className={BUTTON_PRIMARY} disabled={busyId !== null || !reason.trim()}>
-                {busyId !== null ? 'Guardando…' : DIALOG_TEXT[dialog.action].button}
-              </button>
-            </div>
-          </form>
-        </div>
+        <Dialog
+          title={DIALOG_TEXT[dialog.action].title}
+          description={`${dialog.item.employeeName}: ${TYPE_LABELS[dialog.item.type].toLowerCase()} del ${formatDate(dialog.item.startDate)} al ${formatDate(dialog.item.endDate)} (${daysLabel(dialog.item.days)}). ${DIALOG_TEXT[dialog.action].note}`}
+          tone="danger"
+          confirmLabel={DIALOG_TEXT[dialog.action].button}
+          busy={busyId !== null}
+          confirmDisabled={!reason.trim()}
+          error={dialogError}
+          onConfirm={() => void submitDialog()}
+          onClose={() => setDialog(null)}
+        >
+          <Field label={DIALOG_TEXT[dialog.action].label} required hint="El colaborador verá este motivo.">
+            <Textarea maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} />
+          </Field>
+        </Dialog>
       )}
-    </div>
+    </Page>
   )
 }

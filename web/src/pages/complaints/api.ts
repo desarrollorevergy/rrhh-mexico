@@ -1,5 +1,6 @@
 import { ApiError, apiGet, apiPost, NetworkError } from '../../api/client.ts'
 import type { Role } from '../../auth/authContext.ts'
+import type { Tone } from '../../ui/index.ts'
 
 // Tipos, etiquetas y llamadas del Buzón de Quejas y Sugerencias (módulo 10).
 
@@ -57,11 +58,11 @@ export const TYPE_LABELS: Record<ComplaintType, string> = {
   denuncia_seguridad: 'Denuncia de seguridad',
 }
 
-export const TYPE_STYLES: Record<ComplaintType, string> = {
-  queja: 'bg-amber-100 text-amber-800',
-  sugerencia: 'bg-green-100 text-green-800',
-  denuncia_etica: 'bg-purple-100 text-purple-800',
-  denuncia_seguridad: 'bg-red-100 text-red-800',
+export const TYPE_TONES: Record<ComplaintType, Tone> = {
+  queja: 'warning',
+  sugerencia: 'success',
+  denuncia_etica: 'special',
+  denuncia_seguridad: 'danger',
 }
 
 export const STATUS_LABELS: Record<ComplaintStatus, string> = {
@@ -71,11 +72,11 @@ export const STATUS_LABELS: Record<ComplaintStatus, string> = {
   archivado: 'Archivado',
 }
 
-export const STATUS_STYLES: Record<ComplaintStatus, string> = {
-  pendiente: 'bg-amber-100 text-amber-800',
-  en_investigacion: 'bg-blue-100 text-blue-800',
-  atendido: 'bg-green-100 text-green-800',
-  archivado: 'bg-gray-200 text-gray-700',
+export const STATUS_TONES: Record<ComplaintStatus, Tone> = {
+  pendiente: 'warning',
+  en_investigacion: 'info',
+  atendido: 'success',
+  archivado: 'neutral',
 }
 
 export const DECISION_OPTIONS: DecisionStatus[] = ['en_investigacion', 'atendido', 'archivado']

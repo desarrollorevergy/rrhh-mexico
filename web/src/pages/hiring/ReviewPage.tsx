@@ -1,9 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ERROR_BOX, messageOf } from '../admin/ui.ts'
-import { CARD } from '../shared/requests.tsx'
-import { FilterSelect, PendingPill, ResultCount, SearchBox, Toolbar } from '../shared/toolbar.tsx'
+import { messageOf } from '../admin/ui.ts'
 import { hiringApi, STAGE_LABELS, type Hiring, type HiringStage } from './api.ts'
-import { HiringRow, PAGE, PageTitle } from './parts.tsx'
+import { HiringRow } from './parts.tsx'
+import {
+  Alert,
+  EmptyState,
+  FilterSelect,
+  ListSkeleton,
+  Page,
+  PageHeader,
+  PendingPill,
+  ResultCount,
+  SearchBox,
+  Toolbar,
+} from '../../ui/index.ts'
 
 type Filter = 'todo' | 'all' | HiringStage
 
@@ -41,10 +51,13 @@ export default function ReviewPage() {
   const pendingCount = (items ?? []).filter((item) => item.canDecide).length
 
   return (
-    <div className={PAGE}>
-      <PageTitle title="Revisión" subtitle="Todas las solicitudes de vacante.">
-        {items && <PendingPill count={pendingCount} label="por atender" empty="Nada por atender" />}
-      </PageTitle>
+    <Page>
+      <PageHeader
+        eyebrow="CONTRATACIÓN"
+        title="Revisión"
+        subtitle="Todas las solicitudes de vacante."
+        actions={items && <PendingPill count={pendingCount} label="por atender" empty="Nada por atender" />}
+      />
 
       <Toolbar>
         <SearchBox
@@ -65,12 +78,13 @@ export default function ReviewPage() {
         />
       </Toolbar>
 
-      {error && <p role="alert" className={ERROR_BOX}>{error}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
+      {!items && !error && <ListSkeleton />}
       {items && <ResultCount count={visible.length} singular="solicitud" plural="solicitudes" />}
-      {items && visible.length === 0 && <p className={`${CARD} p-6 text-center text-sm text-muted`}>No hay solicitudes con este filtro.</p>}
+      {items && visible.length === 0 && <EmptyState>No hay solicitudes con este filtro.</EmptyState>}
       {visible.map((item) => (
         <HiringRow key={item.id} item={item} showRequester />
       ))}
-    </div>
+    </Page>
   )
 }

@@ -1,9 +1,30 @@
 import { useEffect, useMemo, useState } from 'react'
 import { hasRole, useAuth } from '../../auth/authContext.ts'
-import { ERROR_BOX, messageOf } from '../admin/ui.ts'
-import { FilterSelect, PendingPill, ResultCount, SearchBox, Toolbar } from '../shared/toolbar.tsx'
-import { formatDate, STAGE_LABELS, terminationsApi, TYPE_LABELS, type Termination, type TerminationStage } from './api.ts'
-import { CARD, ListRow, PAGE, PageTitle, ProgressSteps, StageBadge } from './parts.tsx'
+import { messageOf } from '../admin/ui.ts'
+import {
+  formatDate,
+  STAGE_LABELS,
+  STAGE_TONES,
+  type Termination,
+  terminationsApi,
+  type TerminationStage,
+  TYPE_LABELS,
+} from './api.ts'
+import { ListRow } from './parts.tsx'
+import {
+  Alert,
+  Badge,
+  EmptyState,
+  FilterSelect,
+  ListSkeleton,
+  Page,
+  PageHeader,
+  PendingPill,
+  ProgressSteps,
+  ResultCount,
+  SearchBox,
+  Toolbar,
+} from '../../ui/index.ts'
 
 type Filter = 'todo' | 'all' | TerminationStage
 
@@ -46,10 +67,13 @@ export default function ReviewPage() {
   const pendingCount = (items ?? []).filter(needsAction).length
 
   return (
-    <div className={PAGE}>
-      <PageTitle title="Revisión" subtitle={isHr ? 'Todas las solicitudes de baja.' : 'Solicitudes de despido.'}>
-        {items && <PendingPill count={pendingCount} label="por atender" empty="Nada por atender" />}
-      </PageTitle>
+    <Page>
+      <PageHeader
+        eyebrow="SOLICITUDES DE BAJA"
+        title="Revisión"
+        subtitle={isHr ? 'Todas las solicitudes de baja.' : 'Solicitudes de despido.'}
+        actions={items && <PendingPill count={pendingCount} label="por atender" empty="Nada por atender" />}
+      />
 
       <Toolbar>
         <SearchBox
@@ -70,9 +94,10 @@ export default function ReviewPage() {
         />
       </Toolbar>
 
-      {error && <p role="alert" className={ERROR_BOX}>{error}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
+      {!items && !error && <ListSkeleton />}
       {items && <ResultCount count={visible.length} singular="solicitud" plural="solicitudes" />}
-      {items && visible.length === 0 && <p className={`${CARD} p-6 text-center text-sm text-muted`}>No hay solicitudes con este filtro.</p>}
+      {items && visible.length === 0 && <EmptyState>No hay solicitudes con este filtro.</EmptyState>}
 
       {visible.map((item) => (
         <ListRow
@@ -87,11 +112,11 @@ export default function ReviewPage() {
           ]
             .filter(Boolean)
             .join(' · ')}
-          right={<StageBadge stage={item.stage} />}
+          right={<Badge tone={STAGE_TONES[item.stage]}>{STAGE_LABELS[item.stage]}</Badge>}
         >
           <ProgressSteps progress={item.progress} />
         </ListRow>
       ))}
-    </div>
+    </Page>
   )
 }

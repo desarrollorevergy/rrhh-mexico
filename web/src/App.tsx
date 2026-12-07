@@ -4,8 +4,9 @@ import { AuthProvider } from './auth/AuthProvider.tsx'
 import { AppShell } from './layout/AppShell.tsx'
 import { HomePage } from './pages/HomePage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
+import { PageSkeleton } from './ui/index.ts'
 
-// Las pantallas de cada módulo se descargan al entrar en ellas.
+// Las pantallas de cada módulo se descargan al entrar en ellas; mientras, se ve el esqueleto de la página.
 const AbsencesLayout = lazy(() => import('./pages/absences/AbsencesLayout.tsx'))
 const AbsenceReviewPage = lazy(() => import('./pages/absences/ReviewPage.tsx'))
 const AbsenceBalancesPage = lazy(() => import('./pages/absences/BalancesPage.tsx'))
@@ -15,17 +16,23 @@ const ComplaintDetailPage = lazy(() => import('./pages/complaints/ComplaintDetai
 const PublicComplaintsPage = lazy(() => import('./pages/complaints/PublicComplaintsPage.tsx'))
 const EmployeeFilePage = lazy(() => import('./pages/admin/EmployeeFilePage.tsx'))
 const EmployeeFormPage = lazy(() => import('./pages/admin/EmployeeFormPage.tsx'))
-const AdminPage = lazy(() => import('./pages/admin/AdminPage.tsx'))
+const EmployeesLayout = lazy(() => import('./pages/admin/EmployeesLayout.tsx'))
+const EmployeesListPage = lazy(() => import('./pages/admin/EmployeesListPage.tsx'))
+const MyFilePage = lazy(() => import('./pages/admin/MyFilePage.tsx'))
+const HolidaysPage = lazy(() => import('./pages/admin/HolidaysPage.tsx'))
 const HiringLayout = lazy(() => import('./pages/hiring/HiringLayout.tsx'))
 const HiringMinePage = lazy(() => import('./pages/hiring/MinePage.tsx'))
 const HiringNewPage = lazy(() => import('./pages/hiring/NewPage.tsx'))
 const HiringReviewPage = lazy(() => import('./pages/hiring/ReviewPage.tsx'))
+const HiringOpenPage = lazy(() => import('./pages/hiring/OpenPage.tsx'))
 const HiringDetailPage = lazy(() => import('./pages/hiring/DetailPage.tsx'))
 const HiringCandidatePage = lazy(() => import('./pages/hiring/CandidatePage.tsx'))
 const HiringAddCandidatePage = lazy(() => import('./pages/hiring/AddCandidatePage.tsx'))
 const OnboardingPage = lazy(() => import('./pages/onboarding/OnboardingPage.tsx'))
 const OnboardingMaterialFormPage = lazy(() => import('./pages/onboarding/MaterialFormPage.tsx'))
-const ProfilesPage = lazy(() => import('./pages/profiles/ProfilesPage.tsx'))
+const ProfilesLayout = lazy(() => import('./pages/profiles/ProfilesLayout.tsx'))
+const ProfilesCatalogPage = lazy(() => import('./pages/profiles/CatalogPage.tsx'))
+const MyProfilePage = lazy(() => import('./pages/profiles/MyProfilePage.tsx'))
 const ProfileDetailPage = lazy(() => import('./pages/profiles/ProfileDetailPage.tsx'))
 const ProfileFormPage = lazy(() => import('./pages/profiles/ProfileFormPage.tsx'))
 const TerminationsLayout = lazy(() => import('./pages/terminations/TerminationsLayout.tsx'))
@@ -53,7 +60,7 @@ function AuthenticatedApp() {
           <Route
             path="parte-horas"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <TimesheetLayout />
               </Suspense>
             }
@@ -66,7 +73,7 @@ function AuthenticatedApp() {
           <Route
             path="vacaciones"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <AbsencesLayout />
               </Suspense>
             }
@@ -78,7 +85,7 @@ function AuthenticatedApp() {
           <Route
             path="contratacion"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <HiringLayout />
               </Suspense>
             }
@@ -86,6 +93,7 @@ function AuthenticatedApp() {
             <Route path="mias" element={<HiringMinePage />} />
             <Route path="nueva" element={<HiringNewPage />} />
             <Route path="revision" element={<HiringReviewPage />} />
+            <Route path="abiertas" element={<HiringOpenPage />} />
             <Route path=":id" element={<HiringDetailPage />} />
             <Route path=":id/candidatos/nuevo" element={<HiringAddCandidatePage />} />
             <Route path=":id/candidatos/:linkId" element={<HiringCandidatePage />} />
@@ -93,7 +101,7 @@ function AuthenticatedApp() {
           <Route
             path="bajas"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <TerminationsLayout />
               </Suspense>
             }
@@ -108,71 +116,43 @@ function AuthenticatedApp() {
           <Route
             path="empleados"
             element={
-              <Suspense fallback={null}>
-                <AdminPage />
+              <Suspense fallback={<PageSkeleton />}>
+                <EmployeesLayout />
               </Suspense>
             }
-          />
-          <Route
-            path="empleados/nuevo"
-            element={
-              <Suspense fallback={null}>
-                <EmployeeFormPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="empleados/:id"
-            element={
-              <Suspense fallback={null}>
-                <EmployeeFilePage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="empleados/:id/editar"
-            element={
-              <Suspense fallback={null}>
-                <EmployeeFormPage />
-              </Suspense>
-            }
-          />
+          >
+            <Route path="mi-ficha" element={<MyFilePage />} />
+            <Route path="lista" element={<EmployeesListPage />} />
+            <Route path="nuevo" element={<EmployeeFormPage />} />
+            <Route path=":id" element={<EmployeeFilePage />} />
+            <Route path=":id/editar" element={<EmployeeFormPage />} />
+          </Route>
           <Route
             path="perfiles"
             element={
-              <Suspense fallback={null}>
-                <ProfilesPage />
+              <Suspense fallback={<PageSkeleton />}>
+                <ProfilesLayout />
               </Suspense>
             }
-          />
+          >
+            <Route path="mi-perfil" element={<MyProfilePage />} />
+            <Route path="catalogo" element={<ProfilesCatalogPage />} />
+            <Route path="nuevo" element={<ProfileFormPage />} />
+            <Route path=":id" element={<ProfileDetailPage />} />
+            <Route path=":id/editar" element={<ProfileFormPage />} />
+          </Route>
           <Route
-            path="perfiles/nuevo"
+            path="configuracion/festivos"
             element={
-              <Suspense fallback={null}>
-                <ProfileFormPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="perfiles/:id"
-            element={
-              <Suspense fallback={null}>
-                <ProfileDetailPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="perfiles/:id/editar"
-            element={
-              <Suspense fallback={null}>
-                <ProfileFormPage />
+              <Suspense fallback={<PageSkeleton />}>
+                <HolidaysPage />
               </Suspense>
             }
           />
           <Route
             path="onboarding"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <OnboardingPage />
               </Suspense>
             }
@@ -180,7 +160,7 @@ function AuthenticatedApp() {
           <Route
             path="onboarding/materiales/nuevo"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <OnboardingMaterialFormPage />
               </Suspense>
             }
@@ -188,7 +168,7 @@ function AuthenticatedApp() {
           <Route
             path="onboarding/materiales/:id"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <OnboardingMaterialFormPage />
               </Suspense>
             }
@@ -196,7 +176,7 @@ function AuthenticatedApp() {
           <Route
             path="buzon"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <ComplaintsPage />
               </Suspense>
             }
@@ -204,7 +184,7 @@ function AuthenticatedApp() {
           <Route
             path="buzon/:id"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <ComplaintDetailPage />
               </Suspense>
             }
@@ -213,7 +193,7 @@ function AuthenticatedApp() {
             <Route
               path="dev/aprobaciones"
               element={
-                <Suspense fallback={null}>
+                <Suspense fallback={<PageSkeleton />}>
                   <ApprovalsDemoPage />
                 </Suspense>
               }

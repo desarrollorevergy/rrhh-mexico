@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Alert, Dialog, Field, Input, SegmentedControl } from '../../ui/index.ts'
 import { ProjectPicker } from './ProjectPicker.tsx'
 import {
   buildSchedule,
@@ -14,17 +15,13 @@ import {
 
 interface Props {
   day: WeekDay
-  /** Aviso sobre el formulario, por ejemplo el motivo del rechazo. */
-  notice?: string | null
+  /** Aviso sobre el formulario: el motivo del rechazo (rojo) o una advertencia (ámbar). */
+  notice?: { tone: 'danger' | 'warning'; title?: string; text: string } | null
   saving: boolean
   error: string | null
   onSave: (changes: EntryCorrection) => void
   onClose: () => void
 }
-
-const LABEL = 'mb-1 block text-xs font-semibold text-secondary'
-const INPUT =
-  'h-11 w-full rounded-lg border border-border bg-surface px-3 text-[15px] text-text focus-visible:outline-2 focus-visible:outline-accent'
 
 // Corrección manual de una jornada: horario, analítica, tipo y dieta.
 export function CorrectEntryDialog({ day, notice, saving, error, onSave, onClose }: Props) {
@@ -69,74 +66,42 @@ export function CorrectEntryDialog({ day, notice, saving, error, onSave, onClose
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/40 p-3 min-[520px]:items-center">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="correct-title"
-        className="w-full max-w-md rounded-2xl border border-border bg-surface p-4 text-text shadow-xl"
-      >
-        <h2 id="correct-title" className="text-lg font-bold">Corregir jornada</h2>
-        <p className="text-sm text-muted first-letter:uppercase">
-          {parseDateKey(day.workDate).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })}
-        </p>
+    <Dialog
+      title="Corregir jornada"
+      description={parseDateKey(day.workDate).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })}
+      confirmLabel="Guardar corrección"
+      busy={saving}
+      confirmDisabled={!valid}
+      error={error}
+      onConfirm={save}
+      onClose={onClose}
+    >
+      {notice && (
+        <Alert tone={notice.tone} size="sm" title={notice.title}>
+          {notice.text}
+        </Alert>
+      )}
 
-        {notice && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{notice}</p>}
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Entrada" required>
+          <Input type="time" controlSize="lg" value={timeIn} onChange={(event) => setTimeIn(event.target.value)} />
+        </Field>
+        <Field label="Salida" error={initialOut && !timeOut ? 'La jornada ya tenía salida: no se puede dejar vacía.' : null}>
+          <Input type="time" controlSize="lg" value={timeOut} onChange={(event) => setTimeOut(event.target.value)} />
+        </Field>
+        {schedule?.nextDay && <p className="col-span-2 -mt-1 text-xs text-muted">La jornada termina al día siguiente.</p>}
 
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          <div>
-            <label className={LABEL} htmlFor="fix-in">Entrada</label>
-            <input id="fix-in" type="time" required className={INPUT} value={timeIn} onChange={(event) => setTimeIn(event.target.value)} />
-          </div>
-          <div>
-            <label className={LABEL} htmlFor="fix-out">Salida</label>
-            <input id="fix-out" type="time" className={INPUT} value={timeOut} onChange={(event) => setTimeOut(event.target.value)} />
-          </div>
-          {schedule?.nextDay && <p className="col-span-2 -mt-1 text-xs text-muted">La jornada termina al día siguiente.</p>}
-
-          <div className="col-span-2">
-            <label className={LABEL} htmlFor="fix-project">Analítica / Proyecto</label>
-            <ProjectPicker id="fix-project" projects={projects} value={projectId} onChange={setProjectId} disabled={projects.length === 0} />
-          </div>
-          <div>
-            <label className={LABEL} htmlFor="fix-shift">Tipo de jornada</label>
-            <select id="fix-shift" className={INPUT} value={shiftType} onChange={(event) => setShiftType(event.target.value as ShiftType)}>
-              {SHIFT_TYPES.map((type) => (
-                <option key={type.id} value={type.id}>{type.label}</option>
-              ))}
-            </select>
-          </div>
-          <label className="flex cursor-pointer items-end gap-2 pb-2.5 text-sm font-semibold">
-            <input id="fix-per-diem" type="checkbox" className="size-4" checked={perDiem} onChange={(event) => setPerDiem(event.target.checked)} />
-            Aplicar dieta
-          </label>
-        </div>
-
-        {error && (
-          <p role="alert" className="mt-3 rounded-lg bg-red-100 px-3 py-2 text-sm font-medium text-red-800">
-            {error}
-          </p>
-        )}
-
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            type="button"
-            className="h-10 cursor-pointer rounded-lg border border-border px-4 text-sm font-semibold text-text"
-            onClick={onClose}
-            disabled={saving}
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            disabled={!valid || saving}
-            className="h-10 cursor-pointer rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white disabled:cursor-default disabled:opacity-50"
-            onClick={save}
-          >
-            {saving ? 'Guardando…' : 'Guardar corrección'}
-          </button>
-        </div>
+        <Field label="Analítica / Proyecto" id="fix-project" className="col-span-2">
+          <ProjectPicker id="fix-project" projects={projects} value={projectId} onChange={setProjectId} disabled={projects.length === 0} />
+        </Field>
+        <Field label="Tipo de jornada">
+          <SegmentedControl value={shiftType} onChange={setShiftType} options={SHIFT_TYPES.map((type) => ({ value: type.id, label: type.label }))} />
+        </Field>
+        <label className="flex cursor-pointer items-end gap-2 pb-3 text-sm font-semibold">
+          <input type="checkbox" className="size-4" checked={perDiem} onChange={(event) => setPerDiem(event.target.checked)} />
+          Aplicar dieta
+        </label>
       </div>
-    </div>
+    </Dialog>
   )
 }

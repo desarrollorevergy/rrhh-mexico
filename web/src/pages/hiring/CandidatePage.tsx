@@ -1,15 +1,42 @@
-import { ArrowLeft, ExternalLink, UserCheck } from 'lucide-react'
+import { ExternalLink, UserCheck } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Avatar } from '../admin/EmployeesTab.tsx'
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_BOX, INPUT, LABEL } from '../admin/ui.ts'
-import { formatMoment } from '../shared/format.ts'
-import { CARD, ProgressTimeline, Row, Section, SideCard, TextSection, type ProgressItem } from '../shared/requests.tsx'
-import { formatScore, hiringApi, SOURCE_LABELS, type Candidate, type Hiring } from './api.ts'
-import { CandidateStatusBadge } from './parts.tsx'
+import { usePageLabel } from '../../navigation/pageLabel.ts'
+import {
+  type Candidate,
+  CANDIDATE_STATUS_LABELS,
+  CANDIDATE_STATUS_TONES,
+  formatScore,
+  type Hiring,
+  hiringApi,
+  SOURCE_LABELS,
+} from './api.ts'
 import { useHiring, type Run } from './useHiring.ts'
+import {
+  Alert,
+  Avatar,
+  Badge,
+  Button,
+  buttonClasses,
+  CARD,
+  DatePicker,
+  DetailRow,
+  DetailSection,
+  DetailSkeleton,
+  Field,
+  formatMoment,
+  Input,
+  Page,
+  PageHeader,
+  type ProgressItem,
+  ProgressTimeline,
+  RequestHeader,
+  SideCard,
+  Textarea,
+  TextSection,
+  useConfirm,
+} from '../../ui/index.ts'
 
-const TEXTAREA = `${INPUT} h-auto py-2`
 
 /** Seguimiento del candidato: agregado → revisión → evaluación → selección → contratación. */
 function progressOf(candidate: Candidate): ProgressItem[] {
@@ -88,17 +115,28 @@ function progressOf(candidate: Candidate): ProgressItem[] {
 function EvaluationFormCard({ item, candidate, run, busy }: { item: Hiring; candidate: Candidate; run: Run; busy: boolean }) {
   const [score, setScore] = useState('')
   const [comment, setComment] = useState('')
+  const [confirm, confirmDialog] = useConfirm()
   const value = Number(score)
   const valid = score.trim() !== '' && Number.isFinite(value) && value >= 0 && value <= 100
+  const [attempted, setAttempted] = useState(false)
+  const scoreError = attempted && !valid ? (score.trim() === '' ? 'Escribe la calificación.' : 'La calificación va de 0 a 100.') : null
 
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!window.confirm(`¿Registrar la calificación ${formatScore(value)} para ${candidate.fullName}? Después no se puede corregir.`)) return
+    setAttempted(true)
+    if (!valid) return
+    const ok = await confirm({
+      title: `¿Registrar ${formatScore(value)} para ${candidate.fullName}?`,
+      description: 'La calificación queda en el expediente del candidato y después no se puede corregir.',
+      confirmLabel: 'Registrar evaluación',
+    })
+    if (!ok) return
     void run(() => hiringApi.evaluate(item.id, candidate.linkId, value, comment.trim()))
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3">
+    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
+      {confirmDialog}
       {item.evaluationFormUrl ? (
         <a href={item.evaluationFormUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-sm font-semibold text-accent hover:underline">
           Abrir formulario de la vacante <ExternalLink size={14} aria-hidden="true" />
@@ -106,36 +144,28 @@ function EvaluationFormCard({ item, candidate, run, busy }: { item: Hiring; cand
       ) : (
         <p className="text-xs text-muted">La vacante aún no tiene enlace al formulario; puedes ponerlo en su detalle.</p>
       )}
-      <div>
-        <label className={LABEL} htmlFor="candidate-score">Calificación (0 a 100)</label>
-        <input
-          id="candidate-score"
+      <Field label="Calificación (0 a 100)" id="candidate-score" required error={scoreError}>
+        <Input
           type="number"
-          required
           min={0}
           max={100}
           step={0.01}
           inputMode="decimal"
-          className={INPUT}
           value={score}
           onChange={(event) => setScore(event.target.value)}
         />
-      </div>
-      <div>
-        <label className={LABEL} htmlFor="candidate-evaluation-comment">Observaciones (opcional)</label>
-        <textarea
-          id="candidate-evaluation-comment"
+      </Field>
+      <Field label="Observaciones" id="candidate-evaluation-comment" optional>
+        <Textarea
           maxLength={1000}
-          rows={3}
-          className={TEXTAREA}
           value={comment}
           onChange={(event) => setComment(event.target.value)}
         />
-      </div>
+      </Field>
       <p className="text-xs text-muted">Una vez registrada, la evaluación no se puede corregir.</p>
-      <button type="submit" className={BUTTON_PRIMARY} disabled={busy || !valid}>
-        {busy ? 'Guardando…' : 'Registrar evaluación'}
-      </button>
+      <Button type="submit" loading={busy}>
+        Registrar evaluación
+      </Button>
     </form>
   )
 }
@@ -146,13 +176,25 @@ function HireFormCard({ item, candidate, run, busy }: { item: Hiring; candidate:
   const [contractEnd, setContractEnd] = useState('')
   const [employeeNumber, setEmployeeNumber] = useState('')
   const [email, setEmail] = useState('')
+  const [confirm, confirmDialog] = useConfirm()
   const closesVacancy = item.candidateSummary.hired + 1 >= item.positions
-  const validDates = hireDate !== '' && (item.contractType === 'indefinido' || !contractEnd || contractEnd >= hireDate)
+  const [attempted, setAttempted] = useState(false)
+  const hireDateError = hireDate === '' ? 'Elige la fecha de ingreso.' : null
+  const contractEndError =
+    item.contractType === 'proyecto' && contractEnd && hireDate && contractEnd < hireDate ? 'El fin del contrato no puede ser anterior al ingreso.' : null
 
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault()
-    const closeNote = closesVacancy ? ' Con esta contratación quedarán cubiertas todas las plazas y se cerrará la vacante.' : ''
-    if (!window.confirm(`¿Contratar a ${candidate.fullName} y crear su ficha de empleado?${closeNote}`)) return
+    setAttempted(true)
+    if (hireDateError || contractEndError) return
+    const ok = await confirm({
+      title: `¿Contratar a ${candidate.fullName}?`,
+      description: closesVacancy
+        ? 'Se creará su ficha de empleado. Con esta contratación quedan cubiertas todas las plazas y la vacante se cierra.'
+        : 'Se creará su ficha de empleado con los datos de este formulario.',
+      confirmLabel: 'Contratar',
+    })
+    if (!ok) return
     void run(() =>
       hiringApi.hireCandidate(item.id, candidate.linkId, {
         hireDate,
@@ -164,60 +206,39 @@ function HireFormCard({ item, candidate, run, busy }: { item: Hiring; candidate:
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3">
+    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
+      {confirmDialog}
       <p className="text-xs text-muted">
         Se creará su ficha con el puesto, departamento, analítica y tipo de contrato de la vacante. Número y correo de empresa se pueden completar después.
       </p>
-      <div>
-        <label className={LABEL} htmlFor="hire-date">Fecha de ingreso (Alta IMSS)</label>
-        <input
-          id="hire-date"
-          type="date"
-          required
-          className={INPUT}
-          value={hireDate}
-          onChange={(event) => setHireDate(event.target.value)}
-        />
-      </div>
+      <Field label="Fecha de ingreso (Alta IMSS)" id="hire-date" required error={attempted ? hireDateError : null}>
+        <DatePicker value={hireDate} onChange={setHireDate} />
+      </Field>
       {item.contractType === 'proyecto' && (
-        <div>
-          <label className={LABEL} htmlFor="hire-contract-end">Fin del contrato (opcional)</label>
-          <input
-            id="hire-contract-end"
-            type="date"
-            min={hireDate}
-            className={INPUT}
-            value={contractEnd}
-            onChange={(event) => setContractEnd(event.target.value)}
-          />
-        </div>
+        <Field label="Fin del contrato" id="hire-contract-end" optional error={attempted ? contractEndError : null}>
+          <DatePicker min={hireDate || undefined} value={contractEnd} onChange={setContractEnd} />
+        </Field>
       )}
-      <div>
-        <label className={LABEL} htmlFor="hire-employee-number">Núm. de empleado (opcional)</label>
-        <input
-          id="hire-employee-number"
+      <Field label="Núm. de empleado" id="hire-employee-number" optional>
+        <Input
           maxLength={20}
           placeholder="AUTO-… si se deja vacío"
-          className={INPUT}
           value={employeeNumber}
           onChange={(event) => setEmployeeNumber(event.target.value)}
         />
-      </div>
-      <div>
-        <label className={LABEL} htmlFor="hire-email">Correo de empresa (opcional)</label>
-        <input
-          id="hire-email"
+      </Field>
+      <Field label="Correo de empresa" id="hire-email" optional>
+        <Input
           type="email"
           maxLength={254}
           placeholder="Pendiente si IT aún no crea la cuenta"
-          className={INPUT}
           value={email}
           onChange={(event) => setEmail(event.target.value)}
         />
-      </div>
-      <button type="submit" className={BUTTON_PRIMARY} disabled={busy || !validDates}>
-        {busy ? 'Contratando…' : 'Contratar y crear ficha'}
-      </button>
+      </Field>
+      <Button type="submit" loading={busy}>
+        Contratar y crear ficha
+      </Button>
     </form>
   )
 }
@@ -226,6 +247,7 @@ function Actions({ item, candidate, run, busy }: { item: Hiring; candidate: Cand
   const navigate = useNavigate()
   const [discarding, setDiscarding] = useState(false)
   const [reason, setReason] = useState('')
+  const [confirm, confirmDialog] = useConfirm()
   const evaluated = candidate.evaluationScore !== null
   const hired = candidate.status === 'hired'
   const canRemove = item.canAddCandidates && candidate.status === 'pending'
@@ -245,7 +267,7 @@ function Actions({ item, candidate, run, busy }: { item: Hiring; candidate: Cand
           Su ficha ya está creada en Empleados.{candidate.hiredAt ? ` Contratado el ${formatMoment(candidate.hiredAt)}` : ''}
         </p>
         {candidate.hiredEmployeeId !== null && (
-          <Link to={`/empleados/${candidate.hiredEmployeeId}`} className={`${BUTTON_SECONDARY} flex items-center justify-center gap-1.5`}>
+          <Link to={`/empleados/${candidate.hiredEmployeeId}`} className={buttonClasses({ variant: 'secondary' })}>
             <UserCheck size={16} aria-hidden="true" />
             Ver ficha{candidate.hiredEmployeeNumber ? ` (${candidate.hiredEmployeeNumber})` : ''}
           </Link>
@@ -265,30 +287,40 @@ function Actions({ item, candidate, run, busy }: { item: Hiring; candidate: Cand
     }
     return (
       <form onSubmit={submit} className="flex flex-col gap-3">
-        <div>
-          <label className={LABEL} htmlFor="candidate-discard">Motivo del descarte</label>
-          <textarea id="candidate-discard" required maxLength={1000} rows={3} className={TEXTAREA} value={reason} onChange={(event) => setReason(event.target.value)} />
-        </div>
+        <Field label="Motivo del descarte" id="candidate-discard" required>
+          <Textarea maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} />
+        </Field>
         <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" className={BUTTON_SECONDARY} disabled={busy} onClick={() => setDiscarding(false)}>
+          <Button variant="secondary" disabled={busy} onClick={() => setDiscarding(false)}>
             Volver
-          </button>
-          <button type="submit" className={BUTTON_PRIMARY} disabled={busy || !reason.trim()}>
-            {busy ? 'Guardando…' : 'Descartar'}
-          </button>
+          </Button>
+          <Button type="submit" variant="danger" loading={busy} disabled={!reason.trim()}>
+            Descartar candidato
+          </Button>
         </div>
       </form>
     )
   }
 
   const remove = async () => {
-    if (!window.confirm(`¿Quitar a ${candidate.fullName} de esta vacante? Seguirá en el Banco de Talentos.`)) return
+    const confirmed = await confirm({
+      title: `¿Quitar a ${candidate.fullName} de esta vacante?`,
+      description: 'Deja de estar en el proceso de esta vacante, pero sigue en el Banco de Talentos.',
+      confirmLabel: 'Quitar de la vacante',
+      tone: 'danger',
+    })
+    if (!confirmed) return
     const ok = await run(() => hiringApi.removeCandidate(item.id, candidate.linkId))
     if (ok) void navigate(`/contratacion/${item.id}`, { replace: true })
   }
 
-  const select = () => {
-    if (!window.confirm(`¿Elegir a ${candidate.fullName} para contratar en esta vacante? RRHH formalizará su alta.`)) return
+  const select = async () => {
+    const ok = await confirm({
+      title: `¿Elegir a ${candidate.fullName} para contratar?`,
+      description: 'RRHH formalizará su alta en esta vacante.',
+      confirmLabel: 'Elegir para contratar',
+    })
+    if (!ok) return
     void run(() => hiringApi.selectCandidate(item.id, candidate.linkId))
   }
 
@@ -308,20 +340,21 @@ function Actions({ item, candidate, run, busy }: { item: Hiring; candidate: Cand
 
   return (
     <div className="flex flex-col gap-2">
+      {confirmDialog}
       {canRecord && <EvaluationFormCard item={item} candidate={candidate} run={run} busy={busy} />}
       {canHire && <HireFormCard item={item} candidate={candidate} run={run} busy={busy} />}
       {choose && candidate.status === 'pending' && (
-        <button type="button" className={BUTTON_PRIMARY} disabled={busy} onClick={() => void run(() => hiringApi.shortlist(item.id, candidate.linkId))}>
-          {busy ? 'Guardando…' : 'Pasa a evaluación'}
-        </button>
+        <Button loading={busy} onClick={() => void run(() => hiringApi.shortlist(item.id, candidate.linkId))}>
+          Pasa a evaluación
+        </Button>
       )}
       {choose && candidate.status === 'shortlisted' && !evaluated && (
         <p className="text-sm text-muted">Está en evaluación: RRHH registrará el resultado.</p>
       )}
       {canSelect && !slotsTaken && (
-        <button type="button" className={BUTTON_PRIMARY} disabled={busy} onClick={select}>
-          {busy ? 'Guardando…' : 'Elegir para contratar'}
-        </button>
+        <Button loading={busy} onClick={() => void select()}>
+          Elegir para contratar
+        </Button>
       )}
       {canSelect && slotsTaken && (
         <p className="text-xs text-muted">Ya hay candidatos elegidos o contratados para todas las plazas de esta vacante.</p>
@@ -330,19 +363,19 @@ function Actions({ item, candidate, run, busy }: { item: Hiring; candidate: Cand
         <p className="text-sm text-muted">Elegido para contratar: RRHH formalizará el alta y creará su ficha.</p>
       )}
       {canDiscard && (
-        <button type="button" className={BUTTON_SECONDARY} disabled={busy} onClick={() => setDiscarding(true)}>
+        <Button variant="secondary" disabled={busy} onClick={() => setDiscarding(true)}>
           Descartar
-        </button>
+        </Button>
       )}
       {canUndo && (
-        <button type="button" className={BUTTON_SECONDARY} disabled={busy} onClick={() => void run(() => hiringApi.undoChoice(item.id, candidate.linkId))}>
-          {busy ? 'Guardando…' : 'Deshacer decisión'}
-        </button>
+        <Button variant="secondary" loading={busy} onClick={() => void run(() => hiringApi.undoChoice(item.id, candidate.linkId))}>
+          Deshacer decisión
+        </Button>
       )}
       {canRemove && (
-        <button type="button" className={BUTTON_SECONDARY} disabled={busy} onClick={() => void remove()}>
+        <Button variant="secondary" disabled={busy} onClick={() => void remove()}>
           Quitar de la vacante
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -355,64 +388,54 @@ export default function CandidatePage() {
   const linkId = Number(params.linkId)
   const { item, error, actionError, busy, run } = useHiring(id)
   const candidate = item?.candidates?.find((entry) => entry.linkId === linkId) ?? null
+  usePageLabel(candidate?.fullName)
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4 px-3 py-4 text-text min-[700px]:px-6">
-      <div className="flex items-center gap-3">
-        <Link
-          to={`/contratacion/${id}`}
-          aria-label="Volver a la vacante"
-          title="Volver a la vacante"
-          className="rounded-lg p-2 text-secondary hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <ArrowLeft size={20} />
-        </Link>
-        <div>
-          <p className="text-[13px] font-bold text-accent">CONTRATACIÓN{item ? ` · ${item.folio} ${item.jobTitle}` : ''}</p>
-          <h1 className="text-xl font-bold">Candidato</h1>
-        </div>
-      </div>
+    <Page width="wide">
+      <PageHeader
+        eyebrow="CONTRATACIÓN"
+        title="Candidato"
+        subtitle={item ? `${item.folio} · ${item.jobTitle}` : undefined}
+        back={`/contratacion/${id}`}
+      />
 
-      {error && <p className={ERROR_BOX}>{error}</p>}
-      {actionError && <p role="alert" className={ERROR_BOX}>{actionError}</p>}
-      {item && !candidate && <p className={ERROR_BOX}>Este candidato ya no está en la vacante o no tienes acceso a él.</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
+      {actionError && <Alert tone="danger">{actionError}</Alert>}
+      {!item && !error && <DetailSkeleton />}
+      {item && !candidate && <Alert tone="danger">Este candidato ya no está en la vacante o no tienes acceso a él.</Alert>}
 
       {item && candidate && (
         <>
-          <header className={`${CARD} flex flex-wrap items-center gap-4 p-5`}>
-            <Avatar name={candidate.fullName} size="size-14 text-lg" />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="text-xl font-bold">{candidate.fullName}</span>
-                <CandidateStatusBadge status={candidate.status} />
-                {candidate.evaluationScore !== null && (
-                  <span className="rounded-full bg-brand-blue px-2.5 py-0.5 text-xs font-semibold text-white">
-                    Calificación {formatScore(candidate.evaluationScore)}
-                  </span>
-                )}
-              </div>
-              <p className="mt-1.5 text-sm text-muted">{[candidate.email, candidate.phone].filter(Boolean).join('  ·  ')}</p>
-            </div>
-          </header>
+          <RequestHeader
+            leading={<Avatar name={candidate.fullName} size="md" />}
+            title={candidate.fullName}
+            badge={
+              <>
+                <Badge tone={CANDIDATE_STATUS_TONES[candidate.status]}>{CANDIDATE_STATUS_LABELS[candidate.status]}</Badge>
+                {candidate.evaluationScore !== null && <Badge tone="accent">Calificación {formatScore(candidate.evaluationScore)}</Badge>}
+              </>
+            }
+            subtitle={[candidate.email, candidate.phone].filter(Boolean).join('  ·  ')}
+          />
 
           <div className="grid grid-cols-1 gap-4 min-[1000px]:grid-cols-3">
             <div className={`${CARD} grid grid-cols-1 content-start gap-x-10 gap-y-7 p-6 min-[700px]:grid-cols-2 min-[1000px]:col-span-2`}>
-              <Section title="Contacto">
-                <Row label="Correo" value={candidate.email} />
-                <Row label="Teléfono" value={candidate.phone} />
-                <Row label="Origen" value={SOURCE_LABELS[candidate.source]} />
-              </Section>
-              <Section title="Evaluación técnica">
-                <Row label="Calificación" value={candidate.evaluationScore !== null ? formatScore(candidate.evaluationScore) : null} />
-                <Row label="Registrada por" value={candidate.evaluatedByName} />
-                <Row label="Fecha" value={candidate.evaluatedAt ? formatMoment(candidate.evaluatedAt) : null} />
-              </Section>
-              <Section title="Perfil">
-                <Row label="Escolaridad" value={candidate.education} />
-              </Section>
+              <DetailSection title="Contacto">
+                <DetailRow label="Correo" value={candidate.email} />
+                <DetailRow label="Teléfono" value={candidate.phone} />
+                <DetailRow label="Origen" value={SOURCE_LABELS[candidate.source]} />
+              </DetailSection>
+              <DetailSection title="Evaluación técnica">
+                <DetailRow label="Calificación" value={candidate.evaluationScore !== null ? formatScore(candidate.evaluationScore) : null} />
+                <DetailRow label="Registrada por" value={candidate.evaluatedByName} />
+                <DetailRow label="Fecha" value={candidate.evaluatedAt ? formatMoment(candidate.evaluatedAt) : null} />
+              </DetailSection>
+              <DetailSection title="Perfil">
+                <DetailRow label="Escolaridad" value={candidate.education} />
+              </DetailSection>
               {candidate.status === 'hired' && (
-                <Section title="Contratación">
-                  <Row
+                <DetailSection title="Contratación">
+                  <DetailRow
                     label="Ficha de empleado"
                     value={
                       candidate.hiredEmployeeId !== null ? (
@@ -422,9 +445,9 @@ export default function CandidatePage() {
                       ) : null
                     }
                   />
-                  <Row label="Contratado por" value={candidate.hiredByName} />
-                  <Row label="Fecha" value={candidate.hiredAt ? formatMoment(candidate.hiredAt) : null} />
-                </Section>
+                  <DetailRow label="Contratado por" value={candidate.hiredByName} />
+                  <DetailRow label="Fecha" value={candidate.hiredAt ? formatMoment(candidate.hiredAt) : null} />
+                </DetailSection>
               )}
               <div className="flex flex-col gap-7 min-[700px]:col-span-2">
                 {candidate.evaluationComment && <TextSection title="Observaciones de la evaluación" text={candidate.evaluationComment} />}
@@ -451,6 +474,6 @@ export default function CandidatePage() {
           </div>
         </>
       )}
-    </div>
+    </Page>
   )
 }

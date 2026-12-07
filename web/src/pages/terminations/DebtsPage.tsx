@@ -1,8 +1,25 @@
 import { useEffect, useState } from 'react'
-import { ERROR_BOX, messageOf } from '../admin/ui.ts'
-import { AREA_LABELS, formatDate, terminationsApi, type DebtTask } from './api.ts'
-import { PendingPill } from '../shared/toolbar.tsx'
-import { CARD, GroupTitle, ListRow, PAGE, PageTitle, ProgressSteps, StageBadge } from './parts.tsx'
+import { messageOf } from '../admin/ui.ts'
+import {
+  AREA_LABELS,
+  type DebtTask,
+  formatDate,
+  STAGE_LABELS,
+  STAGE_TONES,
+  terminationsApi,
+} from './api.ts'
+import { ListRow } from './parts.tsx'
+import {
+  Alert,
+  Badge,
+  CardTitle,
+  EmptyState,
+  ListSkeleton,
+  Page,
+  PageHeader,
+  PendingPill,
+  ProgressSteps,
+} from '../../ui/index.ts'
 
 // Controlling y Almacén: bajas por validar y ya validadas. La validación se hace en el detalle.
 export default function DebtsPage() {
@@ -30,14 +47,19 @@ export default function DebtsPage() {
     [task.jobTitle, task.departmentName, `fecha propuesta ${formatDate(task.effectiveDate)}`].filter(Boolean).join(' · ')
 
   return (
-    <div className={PAGE}>
-      <PageTitle title="Validación de adeudos" subtitle="Indica si el colaborador tiene adeudos con tu área antes de su baja.">
-        {tasks && <PendingPill count={pending.length} label="por validar" empty="Nada por validar" />}
-      </PageTitle>
-      {error && <p role="alert" className={ERROR_BOX}>{error}</p>}
+    <Page>
+      <PageHeader
+        eyebrow="SOLICITUDES DE BAJA"
+        title="Validación de adeudos"
+        subtitle="Indica si el colaborador tiene adeudos con tu área antes de su baja."
+        // Sin pendientes ya lo dice la lista de abajo: el aviso solo aparece si hay algo que validar.
+        actions={tasks && pending.length > 0 && <PendingPill count={pending.length} label="por validar" empty="" />}
+      />
+      {error && <Alert tone="danger">{error}</Alert>}
+      {!tasks && !error && <ListSkeleton />}
 
-      {tasks && <GroupTitle>Por validar</GroupTitle>}
-      {tasks && pending.length === 0 && <p className={`${CARD} p-6 text-center text-sm text-muted`}>Nada por validar.</p>}
+      {tasks && <CardTitle className="mt-2">Por validar</CardTitle>}
+      {tasks && pending.length === 0 && <EmptyState>Nada por validar.</EmptyState>}
       {pending.map((task) => (
         <ListRow
           key={task.id}
@@ -45,7 +67,7 @@ export default function DebtsPage() {
           title={task.employeeName}
           subtitle={subtitle(task)}
           right={
-            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+            <span className="rounded-full bg-warning-soft px-2.5 py-0.5 text-xs font-semibold text-warning-ink">
               Falta {task.pendingAreas.map((area) => AREA_LABELS[area]).join(' y ')}
             </span>
           }
@@ -54,12 +76,12 @@ export default function DebtsPage() {
         </ListRow>
       ))}
 
-      {done.length > 0 && <GroupTitle>Ya validadas</GroupTitle>}
+      {done.length > 0 && <CardTitle className="mt-2">Ya validadas</CardTitle>}
       {done.map((task) => (
-        <ListRow key={task.id} id={task.id} title={task.employeeName} subtitle={subtitle(task)} right={<StageBadge stage={task.stage} />}>
+        <ListRow key={task.id} id={task.id} title={task.employeeName} subtitle={subtitle(task)} right={<Badge tone={STAGE_TONES[task.stage]}>{STAGE_LABELS[task.stage]}</Badge>}>
           <ProgressSteps progress={task.progress} />
         </ListRow>
       ))}
-    </div>
+    </Page>
   )
 }

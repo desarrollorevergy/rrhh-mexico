@@ -1,8 +1,9 @@
-import { ArrowLeft, EyeOff, Pencil } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { CalendarDays, EyeOff, Pencil, UserMinus } from 'lucide-react'
+import { usePageLabel } from '../../navigation/pageLabel.ts'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { hasRole, useAuth } from '../../auth/authContext.ts'
-import { Avatar, StatusBadge } from './EmployeesTab.tsx'
+import { StatusBadge } from './EmployeesTab.tsx'
 import {
   CONTRACT_TYPE_LABELS,
   employeesApi,
@@ -12,31 +13,9 @@ import {
   seniorityLabel,
   type EmployeeFile,
 } from './employees.ts'
-import { BUTTON_SECONDARY, ERROR_BOX, messageOf } from './ui.ts'
+import { messageOf } from './ui.ts'
+import { Alert, Avatar, buttonClasses, CARD, DetailRow as Row, DetailSection as Section, DetailSkeleton, Folio, PageHeader } from '../../ui/index.ts'
 
-const CARD = 'rounded-2xl border border-border bg-surface shadow-sm'
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section>
-      <h2 className="border-b border-border pb-3 text-xs font-bold tracking-wider text-secondary uppercase">{title}</h2>
-      <dl>{children}</dl>
-    </section>
-  )
-}
-
-/** Fila etiqueta–valor. Sin valor muestra una raya, como en un expediente en papel sin rellenar. */
-function Row({ label, value, mono = false }: { label: string; value: ReactNode; mono?: boolean }) {
-  const empty = value === null || value === undefined || value === ''
-  return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-border py-3 last:border-0">
-      <dt className="shrink-0 text-sm text-muted">{label}</dt>
-      <dd className={`min-w-0 text-right text-sm font-medium break-words ${empty ? 'text-faint' : 'text-text'} ${mono ? 'font-mono' : ''}`}>
-        {empty ? '—' : value}
-      </dd>
-    </div>
-  )
-}
 
 const date = (value: string | null) => (value ? formatDate(value) : null)
 
@@ -49,12 +28,11 @@ export function EmployeeFileView({ employee, canEdit }: { employee: EmployeeFile
   return (
     <>
       <header className={`${CARD} flex flex-wrap items-center gap-4 p-5`}>
-        <Avatar name={employee.fullName} size="size-16 text-xl" />
-        <div className="min-w-0 flex-1">
+        <Avatar name={employee.fullName} size="lg" />
+        {/* Ancho mínimo: si no cabe junto a «Editar», el botón baja a su propia línea. */}
+        <div className="min-w-[12rem] flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="rounded-md border border-border px-2 py-0.5 font-mono text-xs font-semibold">
-              {employee.employeeNumber}
-            </span>
+            <Folio>{employee.employeeNumber}</Folio>
             <span className="text-xl font-bold">{employee.fullName}</span>
             <StatusBadge isActive={employee.isActive} />
           </div>
@@ -64,14 +42,14 @@ export function EmployeeFileView({ employee, canEdit }: { employee: EmployeeFile
           </p>
         </div>
         {canEdit && (
-          <Link to={`/empleados/${employee.id}/editar`} className={`${BUTTON_SECONDARY} flex items-center gap-2`}>
+          <Link to={`/empleados/${employee.id}/editar`} className={buttonClasses({ variant: 'secondary' })}>
             <Pencil size={16} aria-hidden="true" /> Editar
           </Link>
         )}
       </header>
 
       {!full && (
-        <p className="mt-4 flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-muted">
+        <p className="mt-4 flex items-center gap-2 rounded-card border border-border bg-surface px-4 py-3 text-sm text-muted">
           <EyeOff size={16} aria-hidden="true" className="shrink-0" />
           Los datos personales sensibles (RFC, NSS, CURP, domicilio, tipo de sangre, estado civil y carta de no
           antecedentes) solo los ven Recursos Humanos y el propio empleado.
@@ -79,7 +57,7 @@ export function EmployeeFileView({ employee, canEdit }: { employee: EmployeeFile
       )}
 
       <div className="mt-4 grid grid-cols-1 gap-4 min-[1000px]:grid-cols-3">
-        <div className={`${CARD} grid grid-cols-1 gap-x-10 gap-y-8 p-6 min-[700px]:grid-cols-2 min-[1000px]:col-span-2`}>
+        <div className={`${CARD} grid grid-cols-1 gap-x-8 gap-y-6 p-5 min-[700px]:grid-cols-2 min-[1000px]:col-span-2`}>
           <Section title="Datos laborales">
             <Row label="Puesto de trabajo" value={employee.jobTitle} />
             <Row
@@ -95,7 +73,7 @@ export function EmployeeFileView({ employee, canEdit }: { employee: EmployeeFile
             <Row label="Departamento" value={employee.departmentName} />
             <Row label="Analítica" value={projectLabel(employee)} />
             <Row label="Supervisor" value={employee.supervisorName} />
-            <Row label="Email empresa" value={employee.email} />
+            <Row label="Email empresa" value={employee.email} kind="email" />
             <Row label="Teléfono empresa" value={employee.workPhone} />
           </Section>
 
@@ -113,15 +91,15 @@ export function EmployeeFileView({ employee, canEdit }: { employee: EmployeeFile
 
           {full && (
             <Section title="Identificación">
-              <Row label="RFC" value={employee.rfc} mono />
-              <Row label="NSS" value={employee.nss} mono />
-              <Row label="CURP" value={employee.curp} mono />
+              <Row label="RFC" value={employee.rfc} kind="mono" />
+              <Row label="NSS" value={employee.nss} kind="mono" />
+              <Row label="CURP" value={employee.curp} kind="mono" />
               <Row label="Carta de no antecedentes penales" value={employee.criminalRecordLetter ? 'Entregada' : 'No entregada'} />
             </Section>
           )}
 
           <Section title={full ? 'Datos personales' : 'Contacto personal'}>
-            <Row label="Email personal" value={employee.personalEmail} />
+            <Row label="Email personal" value={employee.personalEmail} kind="email" />
             <Row label="Teléfono personal" value={employee.personalPhone} />
             {full && (
               <>
@@ -134,18 +112,18 @@ export function EmployeeFileView({ employee, canEdit }: { employee: EmployeeFile
         </div>
 
         <div className="flex flex-col gap-4">
-          <div className={`${CARD} p-6`}>
-            <h2 className="text-xs font-bold tracking-wider text-secondary uppercase">En caso de emergencia</h2>
+          <div className={`${CARD} p-5`}>
+            <h2 className="text-overline text-secondary uppercase">En caso de emergencia</h2>
             <p className={`mt-3 text-base font-bold ${employee.emergencyContactName ? '' : 'text-faint'}`}>
               {employee.emergencyContactName ?? 'Sin contacto registrado'}
             </p>
-            <dl className="mt-2 border-t border-border">
+            <dl className="@container mt-2 border-t border-border">
               <Row label="Teléfono" value={employee.emergencyContactPhone} />
               {full && <Row label="Tipo de sangre" value={employee.bloodType} />}
             </dl>
           </div>
 
-          <div className={`${CARD} p-6`}>
+          <div className={`${CARD} p-5`}>
             <Section title="Tallas">
               <Row label="Pantalón" value={employee.sizePants} />
               <Row label="Playera" value={employee.sizeTshirt} />
@@ -156,6 +134,48 @@ export function EmployeeFileView({ employee, canEdit }: { employee: EmployeeFile
           </div>
         </div>
       </div>
+    </>
+  )
+}
+
+/** Hoy como AAAA-MM-DD en la fecha local del dispositivo. */
+function todayKey(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+/**
+ * Avisos y accesos del expediente para quien gestiona al empleado: contrato vencido con la ficha aún
+ * activa, sus vacaciones (RRHH) y pedir su baja (RRHH o su responsable; la API comprueba el alcance).
+ */
+function FileNotices({ employee }: { employee: EmployeeFile }) {
+  const { roles } = useAuth()
+  const isHr = hasRole(roles, 'rrhh')
+  const canRequestTermination = employee.isActive && hasRole(roles, 'rrhh', 'supervisor')
+  const contractExpired =
+    employee.isActive && employee.contractType !== 'indefinido' && employee.contractEnd !== null && employee.contractEnd < todayKey()
+
+  return (
+    <>
+      {contractExpired && (
+        <Alert tone="warning">
+          El contrato terminó el {formatDate(employee.contractEnd!)} y la ficha sigue activa. Renueva el contrato en la ficha o solicita la baja.
+        </Alert>
+      )}
+      {(isHr || canRequestTermination) && (
+        <div className="flex flex-wrap gap-2">
+          {isHr && (
+            <Link to={`/vacaciones/saldos?buscar=${encodeURIComponent(employee.employeeNumber)}`} className={buttonClasses({ variant: 'secondary', size: 'sm' })}>
+              <CalendarDays size={15} aria-hidden="true" /> Saldo de vacaciones
+            </Link>
+          )}
+          {canRequestTermination && (
+            <Link to={`/bajas/nueva?colaborador=${employee.id}`} className={buttonClasses({ variant: 'secondary', size: 'sm' })}>
+              <UserMinus size={15} aria-hidden="true" /> Solicitar baja
+            </Link>
+          )}
+        </div>
+      )}
     </>
   )
 }
@@ -185,26 +205,21 @@ export default function EmployeeFilePage() {
 
   const employee = loaded?.id === id ? loaded.employee : null
   const error = failed?.id === id ? failed.message : null
+  usePageLabel(employee?.fullName)
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 text-text min-[700px]:px-8">
-      <div className="flex items-center gap-3">
-        <Link
-          to="/empleados"
-          aria-label="Volver a empleados"
-          title="Volver a empleados"
-          className="rounded-lg p-2 text-secondary hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <ArrowLeft size={20} />
-        </Link>
-        <h1 className="text-xl font-bold">Expediente del empleado</h1>
-      </div>
+    <div className="mx-auto max-w-wide px-4 py-6 text-text min-[700px]:px-8">
+      <PageHeader eyebrow="FICHA DE EMPLEADO" title="Expediente del empleado" back="/empleados/lista" />
 
-      {error && <p className={`${ERROR_BOX} mt-4`}>{error}</p>}
+      {error && <Alert tone="danger" className="mt-4">{error}</Alert>}
+      {!employee && !error && <DetailSkeleton />}
 
       {employee && (
-        <div className="mt-4">
-          <EmployeeFileView employee={employee} canEdit={hasRole(roles, 'rrhh')} />
+        <div className="mt-4 flex flex-col gap-4">
+          <FileNotices employee={employee} />
+          <div>
+            <EmployeeFileView employee={employee} canEdit={hasRole(roles, 'rrhh')} />
+          </div>
         </div>
       )}
     </div>

@@ -1,21 +1,35 @@
-import { ArrowLeft, MessageSquare } from 'lucide-react'
+import { MessageSquare } from 'lucide-react'
+import { usePageLabel } from '../../navigation/pageLabel.ts'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
-import { BUTTON_PRIMARY, ERROR_BOX, INPUT, LABEL, messageOf } from '../admin/ui.ts'
-import { formatMoment } from '../shared/format.ts'
-import { CARD, Row, Section, SideCard, TextSection } from '../shared/requests.tsx'
+import { useLocation, useParams } from 'react-router-dom'
+import { messageOf } from '../admin/ui.ts'
 import {
   complaintsApi,
   DECISION_OPTIONS,
   STATUS_LABELS,
-  STATUS_STYLES,
+  STATUS_TONES,
   TYPE_LABELS,
-  TYPE_STYLES,
+  TYPE_TONES,
   type ComplaintDetail,
   type DecisionStatus,
 } from './api.ts'
+import {
+  Alert,
+  Badge,
+  Button,
+  CARD,
+  DetailRow,
+  DetailSection,
+  DetailSkeleton,
+  Field,
+  formatMoment,
+  PageHeader,
+  Select,
+  SideCard,
+  Textarea,
+  TextSection,
+} from '../../ui/index.ts'
 
-const TEXTAREA = `${INPUT} h-auto py-2`
 
 function UpdateCard({
   item,
@@ -48,44 +62,38 @@ function UpdateCard({
 
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
-      <div>
-        <label className={LABEL} htmlFor="complaint-next-status">Estatus del caso</label>
-        <select
-          id="complaint-next-status"
-          className={INPUT}
+      <Field label="Estatus del caso" id="complaint-next-status">
+        <Select
           value={status}
           onChange={(event) => setStatus(event.target.value as DecisionStatus)}
         >
           {DECISION_OPTIONS.map((option) => (
             <option key={option} value={option}>{STATUS_LABELS[option]}</option>
           ))}
-        </select>
-      </div>
+        </Select>
+      </Field>
 
-      <div>
-        <label className={LABEL} htmlFor="complaint-resolution">
-          {status === 'atendido' ? 'Solución dada al caso *' : 'Seguimiento / respuesta (opcional)'}
-        </label>
-        <textarea
-          id="complaint-resolution"
-          required={status === 'atendido'}
+      <Field
+        label={status === 'atendido' ? 'Solución dada al caso' : 'Seguimiento / respuesta'}
+        id="complaint-resolution"
+        required={status === 'atendido'}
+        optional={status !== 'atendido'}
+        hint="Este texto también se muestra de forma anónima a quien consulte el caso con su folio."
+      >
+        <Textarea
           maxLength={4000}
           rows={4}
           placeholder="Documenta las acciones tomadas o la respuesta al caso."
-          className={TEXTAREA}
           value={resolution}
           onChange={(event) => setResolution(event.target.value)}
         />
-        <p className="mt-1 text-xs text-muted">
-          Este texto también se muestra de forma anónima a quien consulte el caso con su folio.
-        </p>
-      </div>
+      </Field>
 
-      {error && <p role="alert" className={ERROR_BOX}>{error}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
 
-      <button type="submit" className={BUTTON_PRIMARY} disabled={busy || needsSolution}>
-        {busy ? 'Guardando…' : 'Guardar estatus'}
-      </button>
+      <Button type="submit" loading={busy} disabled={needsSolution}>
+        Guardar estatus
+      </Button>
     </form>
   )
 }
@@ -114,24 +122,14 @@ export default function ComplaintDetailPage() {
     }
   }, [id])
 
-  return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4 px-3 py-4 text-text min-[700px]:px-6">
-      <div className="flex items-center gap-3">
-        <Link
-          to={back}
-          aria-label="Volver a la bandeja"
-          title="Volver a la bandeja"
-          className="rounded-lg p-2 text-secondary hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <ArrowLeft size={20} />
-        </Link>
-        <div>
-          <p className="text-[13px] font-bold text-accent">BUZÓN DE QUEJAS · CONFIDENCIAL</p>
-          <h1 className="text-xl font-bold">Detalle del caso</h1>
-        </div>
-      </div>
+  usePageLabel(item?.folio)
 
-      {error && <p className={ERROR_BOX}>{error}</p>}
+  return (
+    <div className="mx-auto flex max-w-wide flex-col gap-4 px-4 py-6 text-text min-[700px]:px-8">
+      <PageHeader eyebrow="BUZÓN DE QUEJAS" title="Caso del buzón" subtitle="Caso confidencial: solo lo ven RRHH y el Comité de Ética." back={back} />
+
+      {error && <Alert tone="danger">{error}</Alert>}
+      {!item && !error && <DetailSkeleton />}
 
       {item && (
         <>
@@ -141,13 +139,13 @@ export default function ComplaintDetailPage() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-md border border-border px-2.5 py-0.5 font-mono text-sm font-bold">{item.folio}</span>
-                <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${TYPE_STYLES[item.reportType]}`}>
+                <span className="rounded-tag border border-border px-2.5 py-0.5 font-mono text-sm font-bold">{item.folio}</span>
+                <Badge tone={TYPE_TONES[item.reportType]}>
                   {TYPE_LABELS[item.reportType]}
-                </span>
-                <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLES[item.status]}`}>
+                </Badge>
+                <Badge tone={STATUS_TONES[item.status]}>
                   {STATUS_LABELS[item.status]}
-                </span>
+                </Badge>
               </div>
               <p className="mt-1.5 text-sm text-muted">
                 {item.departmentName ?? 'General / Sin especificar'} · recibido {formatMoment(item.createdAt)}
@@ -157,14 +155,14 @@ export default function ComplaintDetailPage() {
 
           <div className="grid grid-cols-1 gap-4 min-[1000px]:grid-cols-3">
             <div className={`${CARD} flex flex-col gap-7 p-6 min-[1000px]:col-span-2`}>
-              <Section title="Información del registro">
-                <Row label="Folio único" value={item.folio} />
-                <Row label="Tipo" value={TYPE_LABELS[item.reportType]} />
-                <Row label="Departamento relacionado" value={item.departmentName ?? 'General / Sin especificar'} />
-                <Row label="Remitente" value="Anónimo (sin datos registrados)" />
-                <Row label="Fecha de envío" value={formatMoment(item.createdAt)} />
-                <Row label="Última actualización" value={formatMoment(item.updatedAt)} />
-              </Section>
+              <DetailSection title="Información del registro">
+                <DetailRow label="Folio único" value={item.folio} />
+                <DetailRow label="Tipo" value={TYPE_LABELS[item.reportType]} />
+                <DetailRow label="Departamento relacionado" value={item.departmentName ?? 'General / Sin especificar'} />
+                <DetailRow label="Remitente" value="Anónimo (sin datos registrados)" />
+                <DetailRow label="Fecha de envío" value={formatMoment(item.createdAt)} />
+                <DetailRow label="Última actualización" value={formatMoment(item.updatedAt)} />
+              </DetailSection>
 
               <TextSection title="Descripción enviada" text={item.description} />
 
@@ -187,9 +185,9 @@ export default function ComplaintDetailPage() {
                     {item.actions.map((action) => (
                       <li key={action.id} className="border-b border-border pb-3 last:border-0 last:pb-0">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLES[action.status]}`}>
+                          <Badge tone={STATUS_TONES[action.status]}>
                             {STATUS_LABELS[action.status]}
-                          </span>
+                          </Badge>
                           <span className="text-xs text-muted">{formatMoment(action.createdAt)}</span>
                         </div>
                         <p className="mt-1 text-xs font-medium text-secondary">{action.actorName}</p>

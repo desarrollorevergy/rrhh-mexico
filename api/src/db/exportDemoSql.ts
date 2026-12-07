@@ -12,8 +12,8 @@ import { closePool, getPool } from './pool.js'
 //   npm run db:export-demo --prefix api    → db/demo/demo-produccion.sql (ignorado por git)
 //
 // El script BORRA en destino empleados, fichajes, solicitudes, vacantes, bajas, buzón, perfiles,
-// materiales y departamentos, e inserta los de la demo con los mismos id. Las analíticas no se
-// tocan: se enlazan por código. Los festivos se añaden si faltan. Va en una transacción: si algo
+// materiales y departamentos, e inserta los de la demo con los mismos id. Las analíticas se
+// enlazan por código y se dan de alta las que falten. Los festivos se añaden si faltan. Va en una transacción: si algo
 // falla no cambia nada.
 
 /** Tablas en orden de inserción (el borrado va al revés). */
@@ -101,6 +101,19 @@ async function exportDemo(): Promise<string> {
       ),
     '',
   ]
+
+  // Analíticas: en destino puede faltar alguna del catálogo local; se dan de alta las que falten.
+  const projects = (
+    await pool.request().query<{ code: string; name: string | null; isActive: boolean }>('SELECT code, name, is_active AS isActive FROM projects ORDER BY code')
+  ).recordset
+  lines.push('-- Analíticas (solo las que falten)')
+  for (const p of projects) {
+    const name = p.name === null ? 'NULL' : `N'${p.name.replace(/'/g, "''")}'`
+    lines.push(
+      `IF NOT EXISTS (SELECT 1 FROM projects WHERE code = N'${p.code}') INSERT INTO projects (code, name, is_active) VALUES (N'${p.code}', ${name}, ${p.isActive ? 1 : 0});`,
+    )
+  }
+  lines.push('')
 
   const deferred: string[] = []
   let rows = 0
