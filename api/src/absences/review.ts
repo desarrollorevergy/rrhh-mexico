@@ -32,6 +32,21 @@ export interface ReviewItem {
   canDecide: boolean
   /** RRHH puede cancelar una solicitud ya aprobada (devuelve el saldo). */
   canCancelApproved: boolean
+  /**
+   * Para decidir (solo en las que le toca decidir a quien consulta, y solo vacaciones): saldo del año
+   * de servicio en que empiezan, con esta solicitud ya descontada como reservada. null si no aplica.
+   */
+  balance: { available: number; entitlement: number } | null
+  /** Para decidir: ausencias vivas de compañeros del mismo responsable que coinciden en algún día. */
+  overlaps: ReviewOverlap[]
+}
+
+export interface ReviewOverlap {
+  employeeName: string
+  type: AbsenceType
+  startDate: DateKey
+  endDate: DateKey
+  status: 'pending' | 'approved'
 }
 
 export interface AdjustmentView {
@@ -182,6 +197,99 @@ export function createAbsenceReviewService(options: ReviewServiceOptions) {
       createdAt: row.created_at,
       canDecide,
       canCancelApproved: status === 'approved' && isHr(actor),
+      balance: null,
+      overlaps: [],
+    }
+  }
+
+  /**
+   * Añade a las solicitudes por decidir lo que ayuda a decidir: el saldo de vacaciones del colaborador
+   * y quién más de su equipo (mismo responsable) falta esos días. Quien decide ya ve esas solicitudes:
+   * el responsable, las de su equipo; RRHH, todas.
+   */
+  async function addDecisionContext(items: ReviewItem[]): Promise<void> {
+    const pending = items.filter((item) => item.canDecide)
+    if (pending.length === 0) return
+    const pool = await getPool(db)
+    const list = (ids: number[], prefix: string, request: sql.Request) =>
+      ids
+        .map((id, index) => {
+          request.input(`${prefix}${index}`, sql.Int, id)
+          return `@${prefix}${index}`
+        })
+        .join(', ')
+
+    const overlapsRequest = pool.request()
+    const overlaps = await overlapsRequest.query<{
+      targetId: number
+      employeeName: string
+      type: AbsenceType
+      startDate: string
+      endDate: string
+      approved: number
+    }>(`
+      SELECT t.id AS targetId, e.full_name AS employeeName, a.absence_type AS type,
+             CONVERT(char(10), a.start_date, 23) AS startDate, CONVERT(char(10), a.end_date, 23) AS endDate,
+             CASE WHEN r.status = 'approved' THEN 1 ELSE 0 END AS approved
+      FROM absence_requests AS t
+      JOIN employees AS te ON te.id = t.employee_id
+      JOIN employees AS e ON e.supervisor_id = te.supervisor_id AND e.id <> te.id AND e.is_active = 1
+      JOIN absence_requests AS a ON a.employee_id = e.id AND a.cancelled_at IS NULL
+      LEFT JOIN approval_requests AS r ON r.id = a.approval_request_id
+      WHERE t.id IN (${list(pending.map((item) => item.id), 'r', overlapsRequest)})
+        AND (r.id IS NULL OR r.status IN ('pending', 'approved'))
+        AND EXISTS (SELECT 1 FROM absence_days AS x JOIN absence_days AS y ON y.day = x.day
+                    WHERE x.request_id = a.id AND y.request_id = t.id)
+      ORDER BY a.start_date, e.full_name`)
+
+    for (const item of pending) {
+      item.overlaps = overlaps.recordset
+        .filter((row) => row.targetId === item.id)
+        .map(({ employeeName, type, startDate, endDate, approved }) => ({
+          employeeName,
+          type,
+          startDate,
+          endDate,
+          status: approved === 1 ? 'approved' : 'pending',
+        }))
+    }
+
+    const vacations = pending.filter((item) => item.type === 'vacation')
+    if (vacations.length === 0) return
+    const employeeIds = [...new Set(vacations.map((item) => item.employeeId))]
+    const hireRequest = pool.request()
+    const hires = await hireRequest.query<{ employeeId: number; hireDate: string | null }>(`
+      SELECT id AS employeeId, CONVERT(char(10), hire_date, 23) AS hireDate
+      FROM employees WHERE id IN (${list(employeeIds, 'e', hireRequest)})`)
+    const daysRequest = pool.request()
+    const days = await daysRequest.query<{ employeeId: number; day: string; approved: number }>(`
+      SELECT a.employee_id AS employeeId, CONVERT(char(10), x.day, 23) AS day,
+             CASE WHEN r.status = 'approved' THEN 1 ELSE 0 END AS approved
+      FROM absence_days AS x
+      JOIN absence_requests AS a ON a.id = x.request_id
+      LEFT JOIN approval_requests AS r ON r.id = a.approval_request_id
+      WHERE a.absence_type = 'vacation' AND a.cancelled_at IS NULL
+        AND (r.id IS NULL OR r.status IN ('pending', 'approved'))
+        AND a.employee_id IN (${list(employeeIds, 'e', daysRequest)})`)
+    const adjustmentsRequest = pool.request()
+    const adjustments = await adjustmentsRequest.query<{ employeeId: number; serviceYear: number; days: number }>(`
+      SELECT employee_id AS employeeId, service_year AS serviceYear, days
+      FROM vacation_adjustments WHERE employee_id IN (${list(employeeIds, 'e', adjustmentsRequest)})`)
+
+    for (const item of vacations) {
+      const hireDate = hires.recordset.find((row) => row.employeeId === item.employeeId)?.hireDate
+      if (!hireDate) continue
+      const own = days.recordset.filter((row) => row.employeeId === item.employeeId)
+      const balance = vacationBalance(
+        {
+          hireDate,
+          usedDays: own.filter((row) => row.approved === 1).map((row) => row.day),
+          reservedDays: own.filter((row) => row.approved === 0).map((row) => row.day),
+          adjustments: adjustments.recordset.filter((row) => row.employeeId === item.employeeId),
+        },
+        item.startDate,
+      )
+      if (balance) item.balance = { available: balance.available, entitlement: balance.entitlement + balance.adjustment }
     }
   }
 
@@ -199,7 +307,9 @@ export function createAbsenceReviewService(options: ReviewServiceOptions) {
   return {
     /** Solicitudes de su equipo (supervisor) o de toda la empresa (RRHH), de la más reciente a la más antigua. */
     async list(actor: Actor): Promise<ReviewItem[]> {
-      return (await loadRows(actor)).map((row) => toItem(row, actor))
+      const items = (await loadRows(actor)).map((row) => toItem(row, actor))
+      await addDecisionContext(items)
+      return items
     },
 
     /** Aprueba o rechaza (con motivo) la solicitud en el paso que le toca a quien actúa. */

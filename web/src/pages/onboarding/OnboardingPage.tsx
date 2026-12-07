@@ -60,7 +60,6 @@ function MaterialRow({
             {[hostOf(material.url), material.description].filter(Boolean).join(' · ')}
           </span>
         </span>
-        <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-muted" />
       </Link>
       <a
         href={material.url}
@@ -96,6 +95,10 @@ function MaterialRow({
           </button>
         </>
       )}
+      {/* El chevron cierra la fila, como en el resto de listas: las acciones quedan antes. Mismo destino que el título. */}
+      <Link to={`/onboarding/materiales/${material.id}`} state={{ from: pathname }} tabIndex={-1} aria-hidden="true" className="flex self-stretch items-center pl-1 text-muted hover:text-text">
+        <ChevronRight size={18} />
+      </Link>
     </div>
   )
 }

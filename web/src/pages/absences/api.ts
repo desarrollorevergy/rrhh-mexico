@@ -49,6 +49,14 @@ export interface AbsencePreview {
 }
 
 /** Una solicitud vista por quien la revisa (supervisor o RRHH). */
+export interface ReviewOverlap {
+  employeeName: string
+  type: AbsenceType
+  startDate: string
+  endDate: string
+  status: 'pending' | 'approved'
+}
+
 export interface ReviewItem {
   id: number
   employeeId: number
@@ -66,6 +74,10 @@ export interface ReviewItem {
   canDecide: boolean
   /** RRHH puede cancelar una solicitud ya aprobada. */
   canCancelApproved: boolean
+  /** Solo en las que te toca decidir y solo vacaciones: saldo con esta solicitud ya descontada. */
+  balance: { available: number; entitlement: number } | null
+  /** Solo en las que te toca decidir: compañeros del mismo responsable que faltan algún día de esas fechas. */
+  overlaps: ReviewOverlap[]
 }
 
 export interface BalanceAdjustment {

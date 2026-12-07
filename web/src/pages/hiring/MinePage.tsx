@@ -31,7 +31,8 @@ const GROUPS: { id: Group; label: string; test: (item: Hiring) => boolean }[] = 
 export default function MinePage() {
   const [items, setItems] = useState<Hiring[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [group, setGroup] = useState<Group>('open')
+  // Sin elección, abre en el primer grupo que tenga algo (o en «Todas»): nunca en una lista vacía.
+  const [chosenGroup, setGroup] = useState<Group | null>(null)
   const [search, setSearch] = useState('')
 
   useEffect(() => {
@@ -48,6 +49,8 @@ export default function MinePage() {
       cancelled = true
     }
   }, [])
+
+  const group: Group = chosenGroup ?? GROUPS.find((item) => item.id !== 'all' && (items ?? []).some(item.test))?.id ?? 'all'
 
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase()

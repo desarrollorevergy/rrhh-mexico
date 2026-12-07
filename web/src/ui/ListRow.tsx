@@ -19,7 +19,8 @@ export function ListRow({
   to: string
   title: string
   subtitle: string
-  right: ReactNode
+  /** Estado u otra etiqueta; se omite cuando la lista ya está agrupada por estado. */
+  right?: ReactNode
   /** Lo que va a la izquierda, p. ej. las iniciales de la persona. */
   leading?: ReactNode
   children?: ReactNode

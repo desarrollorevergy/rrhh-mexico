@@ -8,7 +8,7 @@ export function SiteProvider({ children }: { children: ReactNode }) {
   const chooseSite = useCallback((code: SiteCode) => {
     const next = SITES.find((s) => s.code === code) ?? null
     try {
-      if (next) sessionStorage.setItem(SITE_STORAGE_KEY, next.code)
+      if (next) localStorage.setItem(SITE_STORAGE_KEY, next.code)
     } catch {
       // Sin almacenamiento disponible la sede dura hasta recargar.
     }
@@ -17,7 +17,7 @@ export function SiteProvider({ children }: { children: ReactNode }) {
 
   const clearSite = useCallback(() => {
     try {
-      sessionStorage.removeItem(SITE_STORAGE_KEY)
+      localStorage.removeItem(SITE_STORAGE_KEY)
     } catch {
       // Nada que limpiar.
     }

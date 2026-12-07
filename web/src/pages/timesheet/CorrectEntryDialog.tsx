@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Dialog, Field, Input, Select } from '../../ui/index.ts'
+import { Alert, Dialog, Field, Input, SegmentedControl } from '../../ui/index.ts'
 import { ProjectPicker } from './ProjectPicker.tsx'
 import {
   buildSchedule,
@@ -95,13 +95,7 @@ export function CorrectEntryDialog({ day, notice, saving, error, onSave, onClose
           <ProjectPicker id="fix-project" projects={projects} value={projectId} onChange={setProjectId} disabled={projects.length === 0} />
         </Field>
         <Field label="Tipo de jornada">
-          <Select controlSize="lg" value={shiftType} onChange={(event) => setShiftType(event.target.value as ShiftType)}>
-            {SHIFT_TYPES.map((type) => (
-              <option key={type.id} value={type.id}>
-                {type.label}
-              </option>
-            ))}
-          </Select>
+          <SegmentedControl value={shiftType} onChange={setShiftType} options={SHIFT_TYPES.map((type) => ({ value: type.id, label: type.label }))} />
         </Field>
         <label className="flex cursor-pointer items-end gap-2 pb-3 text-sm font-semibold">
           <input type="checkbox" className="size-4" checked={perDiem} onChange={(event) => setPerDiem(event.target.checked)} />

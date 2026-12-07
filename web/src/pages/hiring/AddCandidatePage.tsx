@@ -92,9 +92,19 @@ function NewCandidate({ hiringId, onDone }: { hiringId: number; onDone: () => vo
   const set = (key: keyof CandidateInput) => (event: { target: { value: string } }) =>
     setForm((current) => ({ ...current, [key]: event.target.value }))
   const hasContact = Boolean(form.email.trim() || form.phone.trim())
+  // Tras el primer intento de guardar se marcan los campos que faltan (el botón nunca se desactiva).
+  const [attempted, setAttempted] = useState(false)
+  const errors = {
+    name: form.fullName.trim() ? null : 'Escribe el nombre del candidato.',
+    contact: hasContact ? null : 'Indica al menos un medio de contacto: correo o teléfono.',
+    source: form.source ? null : 'Elige de dónde llegó.',
+  }
+  const show = (message: string | null) => (attempted ? message : null)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    setAttempted(true)
+    if (Object.values(errors).some(Boolean)) return
     setSaving(true)
     setError(null)
     try {
@@ -107,8 +117,8 @@ function NewCandidate({ hiringId, onDone }: { hiringId: number; onDone: () => vo
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="grid gap-3 min-[600px]:grid-cols-2">
-      <Field label="Nombre completo" id="candidate-name" required className="min-[600px]:col-span-2">
+    <form noValidate onSubmit={(event) => void submit(event)} className="grid gap-3 min-[600px]:grid-cols-2">
+      <Field label="Nombre completo" id="candidate-name" required error={show(errors.name)} className="min-[600px]:col-span-2">
         <Input maxLength={200} value={form.fullName} onChange={set('fullName')} />
       </Field>
       <Field label="Correo" id="candidate-email">
@@ -117,8 +127,10 @@ function NewCandidate({ hiringId, onDone }: { hiringId: number; onDone: () => vo
       <Field label="Teléfono" id="candidate-phone">
         <Input type="tel" maxLength={20} value={form.phone} onChange={set('phone')} />
       </Field>
-      <p className="-mt-1 text-xs text-muted min-[600px]:col-span-2">Al menos un medio de contacto: correo o teléfono.</p>
-      <Field label="¿De dónde llegó?" id="candidate-source" required>
+      <p className={`-mt-1 text-xs min-[600px]:col-span-2 ${show(errors.contact) ? 'font-medium text-danger-ink' : 'text-muted'}`}>
+        Al menos un medio de contacto: correo o teléfono.
+      </p>
+      <Field label="¿De dónde llegó?" id="candidate-source" required error={show(errors.source)}>
         <Select value={form.source} onChange={set('source')}>
           <option value="">Elige el origen</option>
           {MANUAL_SOURCES.map((value: CandidateSource) => (
@@ -137,7 +149,7 @@ function NewCandidate({ hiringId, onDone }: { hiringId: number; onDone: () => vo
       </Field>
       {error && <Alert tone="danger" className="min-[600px]:col-span-2">{error}</Alert>}
       <div className="flex justify-end min-[600px]:col-span-2">
-        <Button type="submit" loading={saving} disabled={!hasContact}>
+        <Button type="submit" loading={saving}>
           Guardar y agregar a la vacante
         </Button>
       </div>

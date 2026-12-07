@@ -1,10 +1,11 @@
-import { Briefcase, ExternalLink, UserPlus } from 'lucide-react'
+import { Briefcase, ChevronRight, ExternalLink, UserPlus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { usePageLabel } from '../../navigation/pageLabel.ts'
 import {
   CANDIDATE_STATUS_LABELS,
   CANDIDATE_STATUS_TONES,
+  type CandidateStatus,
   CONTRACT_LABELS,
   formatScore,
   type Hiring,
@@ -42,6 +43,56 @@ import {
   useConfirm,
 } from '../../ui/index.ts'
 
+interface NextStep {
+  linkId: number
+  name: string
+  action: string
+}
+
+/**
+ * Qué le toca hacer con los candidatos a quien consulta una vacante autorizada, persona por persona,
+ * para ir directo al candidato en lugar de buscarlo en la lista:
+ *   RRHH: contratar a los elegidos y registrar la evaluación de los que pasan a evaluación.
+ *   Quien la pidió: revisar los nuevos y decidir sobre los ya evaluados.
+ */
+function nextSteps(item: Hiring): NextStep[] {
+  const steps: NextStep[] = []
+  for (const candidate of item.candidates ?? []) {
+    const evaluated = candidate.evaluatedAt !== null
+    let action: string | null = null
+    if (item.canHire && candidate.status === 'selected') action = 'Contratar y crear ficha'
+    else if (item.canEvaluate && candidate.status === 'shortlisted' && !evaluated) action = 'Registrar evaluación'
+    else if (item.canChooseCandidates && candidate.status === 'shortlisted' && evaluated) action = 'Elegir o descartar'
+    else if (item.canChooseCandidates && candidate.status === 'pending') action = 'Revisar candidato'
+    if (action) steps.push({ linkId: candidate.linkId, name: candidate.fullName, action })
+  }
+  return steps
+}
+
+function NextSteps({ item, steps }: { item: Hiring; steps: NextStep[] }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm text-muted">{steps.length === 1 ? 'Tienes un candidato pendiente:' : `Tienes ${steps.length} candidatos pendientes:`}</p>
+      <ul className="flex flex-col gap-1.5">
+        {steps.map((step) => (
+          <li key={step.linkId}>
+            <Link
+              to={`/contratacion/${item.id}/candidatos/${step.linkId}`}
+              className="flex items-center justify-between gap-2 rounded-control border border-border px-3 py-2 text-sm hover:border-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <span className="min-w-0">
+                <span className="block truncate font-semibold text-text">{step.name}</span>
+                <span className="block text-xs text-accent">{step.action}</span>
+              </span>
+              <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-muted" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 /** Acciones de quien consulta: RRHH o Dirección deciden; quien la pidió cancela si nadie la ha tratado. */
 function Actions({ item, run, busy }: { item: Hiring; run: Run; busy: boolean }) {
   const [mode, setMode] = useState<'none' | 'approve' | 'reject'>('none')
@@ -50,6 +101,8 @@ function Actions({ item, run, busy }: { item: Hiring; run: Run; busy: boolean })
   const isHrStep = item.stage === 'pending_hr'
 
   if (!item.canDecide && !item.canCancel) {
+    const steps = item.stage === 'authorized' ? nextSteps(item) : []
+    if (steps.length > 0) return <NextSteps item={item} steps={steps} />
     if (item.stage === 'filled') {
       return <p className="text-sm text-muted">Todas las plazas de esta vacante están cubiertas.</p>
     }
@@ -187,6 +240,15 @@ function EvaluationForm({ item, run, busy }: { item: Hiring; run: Run; busy: boo
   )
 }
 
+/** Candidatos agrupados por etapa, en el orden en que piden trabajo: primero lo que hay que decidir. */
+const CANDIDATE_GROUPS: { id: string; label: string; statuses: CandidateStatus[]; collapsed?: boolean }[] = [
+  { id: 'selected', label: 'Elegidos para contratar', statuses: ['selected'] },
+  { id: 'shortlisted', label: 'En evaluación', statuses: ['shortlisted'] },
+  { id: 'pending', label: 'Sin revisar', statuses: ['pending'] },
+  { id: 'hired', label: 'Contratados', statuses: ['hired'] },
+  { id: 'discarded', label: 'Descartados', statuses: ['discarded'], collapsed: true },
+]
+
 /** Candidatos de una vacante autorizada o cubierta. Dirección solo ve el resumen. */
 function Candidates({ item, run, busy }: { item: Hiring; run: Run; busy: boolean }) {
   const summary = item.candidateSummary
@@ -219,23 +281,41 @@ function Candidates({ item, run, busy }: { item: Hiring; run: Run; busy: boolean
           {item.canAddCandidates ? 'Aún no hay candidatos: agrégalos del Banco de Talentos o da de alta uno nuevo.' : 'RRHH aún no ha agregado candidatos.'}
         </p>
       )}
-      {item.candidates?.map((candidate) => (
-        <ListRow
-          key={candidate.linkId}
-          to={`/contratacion/${item.id}/candidatos/${candidate.linkId}`}
-          title={candidate.fullName}
-          subtitle={[
-            candidate.hiredEmployeeNumber ? `ficha ${candidate.hiredEmployeeNumber}` : null,
-            candidate.evaluationScore !== null ? `calificación ${formatScore(candidate.evaluationScore)}` : null,
-            candidate.education,
-            SOURCE_LABELS[candidate.source],
-            `agregado ${formatMoment(candidate.addedAt)}`,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-          right={<Badge tone={CANDIDATE_STATUS_TONES[candidate.status]}>{CANDIDATE_STATUS_LABELS[candidate.status]}</Badge>}
-        />
-      ))}
+      {CANDIDATE_GROUPS.map((group) => {
+        const members = (item.candidates ?? []).filter((candidate) => group.statuses.includes(candidate.status))
+        if (members.length === 0) return null
+        const rows = members.map((candidate) => (
+          <ListRow
+            key={candidate.linkId}
+            to={`/contratacion/${item.id}/candidatos/${candidate.linkId}`}
+            title={candidate.fullName}
+            subtitle={[
+              candidate.hiredEmployeeNumber ? `ficha ${candidate.hiredEmployeeNumber}` : null,
+              candidate.evaluationScore !== null ? `calificación ${formatScore(candidate.evaluationScore)}` : null,
+              candidate.education,
+              SOURCE_LABELS[candidate.source],
+              `agregado ${formatMoment(candidate.addedAt)}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          />
+        ))
+        const heading = `${group.label} · ${members.length}`
+        // Los descartados no piden nada: quedan plegados para no alargar la lista.
+        return group.collapsed ? (
+          <details key={group.id}>
+            <summary className="cursor-pointer text-sm font-semibold text-secondary hover:text-text">{heading}</summary>
+            <div className="mt-2 flex flex-col gap-2">{rows}</div>
+          </details>
+        ) : (
+          <div key={group.id} className="flex flex-col gap-2">
+            <h3>
+              <Badge tone={CANDIDATE_STATUS_TONES[group.statuses[0]]}>{heading}</Badge>
+            </h3>
+            {rows}
+          </div>
+        )
+      })}
       {item.canChooseCandidates && summary.pending > 0 && (
         <p className="text-xs text-muted">
           Abre cada candidato para decidir si {CANDIDATE_STATUS_LABELS.shortlisted.toLowerCase()} o se descarta.

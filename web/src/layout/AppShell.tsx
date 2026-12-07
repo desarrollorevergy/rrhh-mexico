@@ -1,5 +1,7 @@
 import { Outlet } from 'react-router-dom'
+import { SitePickerPage } from '../pages/SitePickerPage.tsx'
 import { SiteProvider } from '../site/SiteProvider.tsx'
+import { useSite } from '../site/sites.ts'
 import { Header } from './Header.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { useMobileNav } from './useMobileNav.tsx'
@@ -21,7 +23,12 @@ export function AppShell() {
 }
 
 function Shell() {
+  const { site } = useSite()
   const mobileNav = useMobileNav()
+
+  // Sin sede guardada en este dispositivo, antes que cualquier pantalla (también si se entra por un
+  // enlace directo) se elige la sede, a pantalla completa y sin carcasa. Después se ve la pantalla pedida.
+  if (!site) return <SitePickerPage />
 
   return (
     <div className="flex h-dvh flex-col bg-bg text-text">

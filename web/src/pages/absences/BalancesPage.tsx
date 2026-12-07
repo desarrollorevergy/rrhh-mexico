@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Button,
@@ -29,7 +30,9 @@ interface AdjustForm {
 export default function BalancesPage() {
   const [rows, setRows] = useState<EmployeeBalance[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [search, setSearch] = useState('')
+  // ?buscar= llega desde el expediente del empleado.
+  const [params] = useSearchParams()
+  const [search, setSearch] = useState(() => params.get('buscar') ?? '')
   const [form, setForm] = useState<AdjustForm | null>(null)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)

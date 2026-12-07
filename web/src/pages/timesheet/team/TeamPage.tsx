@@ -98,9 +98,25 @@ export default function TeamPage() {
   }
 
   if (detail) {
+    // Tras decidir, la siguiente semana pendiente (con los mismos período y búsqueda), para seguir sin volver a la lista.
+    const term = search.trim().toLowerCase()
+    const next =
+      detail.status === 'pending'
+        ? undefined
+        : (rows ?? [])
+            .filter(
+              (row) =>
+                row.status === 'pending' &&
+                !(row.employeeId === detail.employeeId && row.weekStart === detail.weekStart) &&
+                (period === ALL || row.weekStart === period) &&
+                (!term || `${row.employeeName} ${row.departmentName ?? ''} ${row.projects.join(' ')}`.toLowerCase().includes(term)),
+            )
+            .sort((a, b) => a.employeeName.localeCompare(b.employeeName) || a.weekStart.localeCompare(b.weekStart))[0]
     return (
       <TeamWeekDetail
+        key={`${detail.employeeId}:${detail.weekStart}`}
         week={detail}
+        next={next && { label: `${next.employeeName} · ${weekLabel(next.weekStart)}`, open: () => void open(next) }}
         onBack={() => setDetail(null)}
         onChange={(updated) => {
           setDetail(updated)
@@ -220,7 +236,6 @@ export default function TeamPage() {
         columns={columns}
         initialSort={{ key: 'employee', direction: 'asc' }}
         onRowClick={(row) => void open(row)}
-        minWidth="min-w-[900px]"
         empty="No hay semanas para los filtros seleccionados."
         countLabel={['semana', 'semanas']}
       />

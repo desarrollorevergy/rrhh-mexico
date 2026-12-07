@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { messageOf } from '../admin/ui.ts'
 import {
   formatDate,
@@ -36,13 +36,17 @@ export default function NewPage() {
   const [data, setData] = useState<{ minDate: string; employees: Candidate[] } | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
-  const [employeeId, setEmployeeId] = useState('')
+  // ?colaborador= llega desde el expediente; si no está entre los permitidos, el campo queda vacío.
+  const [params] = useSearchParams()
+  const [employeeId, setEmployeeId] = useState(() => params.get('colaborador') ?? '')
   const [type, setType] = useState<TerminationType | ''>('')
   const [effectiveDate, setEffectiveDate] = useState('')
   const [reason, setReason] = useState('')
   const [scores, setScores] = useState<Scores>(NO_SCORES)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Tras el primer intento de enviar se marcan los campos que faltan (el botón nunca se desactiva).
+  const [attempted, setAttempted] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -60,11 +64,21 @@ export default function NewPage() {
   }, [])
 
   const employee = data?.employees.find((item) => String(item.id) === employeeId) ?? null
-  const surveyComplete = Object.values(scores).every((score) => score !== null)
+  const missingCriteria = SURVEY_CRITERIA.filter((criterion) => scores[criterion.key] === null)
+  const errors = {
+    employee: employee ? null : 'Elige el colaborador.',
+    type: type ? null : 'Elige el tipo de baja.',
+    date: effectiveDate ? null : 'Elige la fecha propuesta.',
+    reason: reason.trim() ? null : 'Escribe el motivo de la baja.',
+    survey: missingCriteria.length > 0 ? `Falta calificar: ${missingCriteria.map((criterion) => criterion.label.toLowerCase()).join(', ')}.` : null,
+  }
+  const missing = Object.values(errors).filter(Boolean).length
+  const show = (message: string | null) => (attempted ? message : null)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!employee || !type || !surveyComplete) return
+    setAttempted(true)
+    if (!employee || !type || missing > 0) return
     setSaving(true)
     setError(null)
     try {
@@ -96,10 +110,10 @@ export default function NewPage() {
       )}
 
       {data && data.employees.length > 0 && (
-        <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
+        <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
           <section className={`${CARD} flex flex-col gap-3 p-4`}>
             <h2 className="text-overline text-secondary uppercase">Colaborador</h2>
-            <Field label="Colaborador" id="termination-employee" required>
+            <Field label="Colaborador" id="termination-employee" required error={show(errors.employee)}>
               <ComboBox
                 value={employeeId || null}
                 options={data.employees.map((item) => ({
@@ -136,6 +150,7 @@ export default function NewPage() {
               label="Tipo de baja"
               id="termination-type"
               required
+              error={show(errors.type)}
               hint={type === 'despido' ? 'Un despido necesita primero la aprobación de Dirección.' : undefined}
             >
               <Select value={type} onChange={(event) => setType(event.target.value as TerminationType)}>
@@ -149,11 +164,12 @@ export default function NewPage() {
               label="Fecha propuesta"
               id="termination-date"
               required
+              error={show(errors.date)}
               hint={<>Al menos 3 días laborables después de hoy: desde el {formatDate(data.minDate)}.</>}
             >
               <DatePicker min={data.minDate} value={effectiveDate} onChange={setEffectiveDate} />
             </Field>
-            <Field label="Motivo" id="termination-reason" required className="min-[600px]:col-span-2">
+            <Field label="Motivo" id="termination-reason" required error={show(errors.reason)} className="min-[600px]:col-span-2">
               <Textarea
                 maxLength={1000}
                 value={reason}
@@ -167,11 +183,13 @@ export default function NewPage() {
             <p className="mt-1 text-xs text-muted">Califica cada criterio del 1 (muy bajo) al 5 (excelente). Los 5 son obligatorios.</p>
             <div className="mt-3 flex flex-col divide-y divide-border">
               {SURVEY_CRITERIA.map((criterion) => (
-                <fieldset key={criterion.key} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <fieldset key={criterion.key} className="relative flex flex-wrap items-center justify-between gap-2 py-2.5">
                   <legend className="sr-only">{criterion.label}</legend>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold" aria-hidden="true">{criterion.label}</p>
-                    <p className="text-xs text-muted">{criterion.hint}</p>
+                    <p className={attempted && scores[criterion.key] === null ? 'text-xs font-medium text-danger-ink' : 'text-xs text-muted'}>
+                      {attempted && scores[criterion.key] === null ? 'Falta calificar este criterio.' : criterion.hint}
+                    </p>
                   </div>
                   <div className="flex gap-1">
                     {[1, 2, 3, 4, 5].map((value) => {
@@ -179,7 +197,7 @@ export default function NewPage() {
                       return (
                         <label
                           key={value}
-                          className={`flex size-9 cursor-pointer items-center justify-center rounded-control border text-sm font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
+                          className={`relative flex size-9 cursor-pointer items-center justify-center rounded-control border text-sm font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
                             selected ? 'border-primary bg-primary text-white' : 'border-border hover:bg-accent-soft'
                           }`}
                         >
@@ -203,11 +221,16 @@ export default function NewPage() {
 
           <p className="text-xs text-muted">Los documentos de soporte (carta de renuncia, evaluación…) se podrán adjuntar más adelante.</p>
 
+          {attempted && missing > 0 && (
+            <Alert tone="danger">
+              {missing === 1 ? 'Falta un dato' : `Faltan ${missing} datos`} para enviar la solicitud: revisa los campos marcados.
+            </Alert>
+          )}
           {error && <Alert tone="danger">{error}</Alert>}
 
           <div className="flex justify-end gap-2">
             <Link to="/bajas/mias" className={buttonClasses({ variant: 'secondary' })}>Cancelar</Link>
-            <Button type="submit" loading={saving} disabled={!surveyComplete}>
+            <Button type="submit" loading={saving}>
               Enviar solicitud
             </Button>
           </div>

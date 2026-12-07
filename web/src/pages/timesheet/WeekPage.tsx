@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CommentDialog } from './CommentDialog.tsx'
@@ -17,6 +18,9 @@ import {
   type WeekView,
 } from './api.ts'
 import { Badge, CARD, Dialog, Field, PageHeader, Textarea } from '../../ui/index.ts'
+
+const WEEK_ARROW =
+  'flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-control border border-border bg-surface text-secondary hover:bg-accent-soft-strong hover:text-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent'
 
 const CHIP = 'max-w-full cursor-pointer truncate rounded-full border px-2.5 py-1 text-xs font-medium'
 
@@ -141,6 +145,11 @@ export default function WeekPage() {
   const reasons = [...new Set(rejectedDays.map((day) => day.rejectReason).filter(Boolean))]
   const sentAt = shown?.status === 'pending' ? shown.days.map((day) => day.correctionSentAt).filter(Boolean).sort().at(-1) : undefined
   const otherRejected = rejectedWeeks.filter((weekStart) => weekStart !== selected)
+  // Semana anterior y siguiente entre las disponibles (las flechas evitan abrir la lista para ir de una en una).
+  const ordered = [...weeks].sort()
+  const position = selected ? ordered.indexOf(selected) : -1
+  const previousWeek = position > 0 ? ordered[position - 1] : null
+  const nextWeek = position >= 0 && position < ordered.length - 1 ? ordered[position + 1] : null
 
   return (
     <div className="mx-auto flex max-w-dialog flex-col gap-3 px-3 py-4">
@@ -162,7 +171,17 @@ export default function WeekPage() {
       )}
 
       <section className={`${CARD} px-3.5 py-3`} aria-label="Resumen de la semana">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={!previousWeek}
+            onClick={() => previousWeek && setSelected(previousWeek)}
+            aria-label="Semana anterior"
+            title="Semana anterior"
+            className={WEEK_ARROW}
+          >
+            <ChevronLeft size={18} aria-hidden="true" />
+          </button>
           <select
             id="week-select"
             aria-label="Período semanal"
@@ -177,12 +196,24 @@ export default function WeekPage() {
               </option>
             ))}
           </select>
-          {shown?.status && (
+          <button
+            type="button"
+            disabled={!nextWeek}
+            onClick={() => nextWeek && setSelected(nextWeek)}
+            aria-label="Semana siguiente"
+            title="Semana siguiente"
+            className={WEEK_ARROW}
+          >
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
+        </div>
+        {shown?.status && (
+          <div className="mt-2 flex justify-center">
             <Badge tone={STATUS_TONES[shown.status]}>
               {STATUS_LABELS[shown.status]}
             </Badge>
-          )}
-        </div>
+          </div>
+        )}
 
         {shown?.status === 'rejected' && (
           <div role="alert" className="mt-3 rounded-control bg-danger-subtle px-3 py-2 text-sm text-danger-ink">
@@ -252,11 +283,15 @@ export default function WeekPage() {
                       </Badge>
                     )}
                   </p>
-                  <p className="truncate text-sm text-muted" title={day.projectName ?? undefined}>
-                    {day.projectCode}
-                    {day.perDiem && ' · Dieta'}
-                    {day.shiftType === 'inactiva' && ' · Inactiva'}
+                  <p className="truncate text-sm text-secondary" title={[day.projectCode, day.projectName].filter(Boolean).join(' · ')}>
+                    <span className="font-medium">{day.projectCode}</span>
+                    {day.projectName && <span className="text-muted"> · {day.projectName}</span>}
                   </p>
+                  {(day.perDiem || day.shiftType === 'inactiva') && (
+                    <p className="text-xs text-muted">
+                      {[day.perDiem && 'Dieta', day.shiftType === 'inactiva' && 'Jornada inactiva'].filter(Boolean).join(' · ')}
+                    </p>
+                  )}
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="text-sm text-text tabular-nums">

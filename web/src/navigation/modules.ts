@@ -1,8 +1,10 @@
 import {
+  BookOpen,
   BriefcaseBusiness,
   Calendar,
   CalendarPlus,
   CalendarDays,
+  CalendarOff,
   CircleDollarSign,
   ClipboardCheck,
   Clock,
@@ -19,6 +21,7 @@ import {
   UserMinus,
   UserPlus,
   UserRoundPlus,
+  Users,
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
@@ -47,12 +50,15 @@ export interface ModuleSection {
  * Grupo de la navegación. Se ordena por para quién es el trabajo:
  *   personal: lo que cada colaborador usa para sí (fichar, vacaciones, su ficha, su perfil, el buzón).
  *   gestion: procesos que lleva RRHH con responsables y otras áreas.
+ *   config: catálogos compartidos por varios módulos (festivos).
  */
-export type ModuleGroup = 'personal' | 'gestion'
+export type ModuleGroup = 'personal' | 'gestion' | 'config'
 
 export const MODULE_GROUPS: { id: ModuleGroup; label: string }[] = [
   { id: 'personal', label: 'Mi espacio' },
   { id: 'gestion', label: 'Gestión de personal' },
+  // Catálogos que mantiene un área y usan varios módulos (festivos; más adelante, analíticas).
+  { id: 'config', label: 'Configuración' },
 ]
 
 /**
@@ -68,6 +74,7 @@ export interface ModuleShortcut {
 }
 
 export interface AppModule {
+  /** Número del módulo en CLAUDE.md («01»…«10»); las pantallas de configuración usan «cfg-…». */
   num: string
   group: ModuleGroup
   title: string
@@ -145,7 +152,7 @@ export function isModuleAvailable(module: AppModule, user: { roles: Role[]; hasD
   return module.external === true || user.hasDatabase
 }
 
-// Catálogo de los 10 módulos (numeración de CLAUDE.md).
+// Catálogo de los 10 módulos (numeración de CLAUDE.md) y las pantallas de configuración.
 export const MODULES: AppModule[] = [
   {
     num: '01',
@@ -183,6 +190,8 @@ export const MODULES: AppModule[] = [
       { to: '/contratacion/mias', label: 'Mis solicitudes', icon: FileText, roles: ['supervisor', 'rrhh'] },
       // RRHH y Dirección ven todas y deciden.
       { to: '/contratacion/revision', label: 'Revisión', icon: ClipboardCheck, roles: ['rrhh', 'direccion'], entryFor: ['rrhh', 'direccion'] },
+      // RRHH: vacantes autorizadas en las que busca, evalúa y contrata candidatos.
+      { to: '/contratacion/abiertas', label: 'Vacantes abiertas', icon: Users, roles: ['rrhh'] },
     ],
     noAccess: 'Este módulo es para responsables, RRHH y Dirección.',
     shortcuts: [{ label: 'Pedir vacante', to: '/contratacion/nueva', icon: FilePlus, roles: ['supervisor', 'rrhh'] }],
@@ -250,10 +259,14 @@ export const MODULES: AppModule[] = [
     description: 'Expediente digital del colaborador, gestionado por RRHH.',
     icon: IdCard,
     path: '/empleados',
-    // Todos ven «Mi ficha»; RRHH, el responsable y Dirección, además, la lista que les toca.
     available: true,
+    sections: [
+      // Todos ven la suya; RRHH, Dirección y el responsable entran por la lista que les toca.
+      { to: '/empleados/mi-ficha', label: 'Mi ficha', icon: IdCard },
+      { to: '/empleados/lista', label: 'Empleados', icon: Users, roles: ['rrhh', 'direccion', 'supervisor'], entryFor: ['rrhh', 'direccion', 'supervisor'] },
+    ],
     shortcuts: [
-      { label: 'Mi ficha', to: '/empleados?vista=mine', icon: IdCard },
+      { label: 'Mi ficha', to: '/empleados/mi-ficha', icon: IdCard },
       { label: 'Nuevo empleado', to: '/empleados/nuevo', icon: UserRoundPlus, roles: ['rrhh'] },
     ],
   },
@@ -282,7 +295,12 @@ export const MODULES: AppModule[] = [
     icon: BriefcaseBusiness,
     path: '/perfiles',
     available: true,
-    shortcuts: [{ label: 'Mi perfil de puesto', to: '/perfiles?vista=mine', icon: BriefcaseBusiness }],
+    sections: [
+      { to: '/perfiles/mi-perfil', label: 'Mi perfil', icon: BriefcaseBusiness },
+      // RRHH lo mantiene; responsables y Dirección lo consultan.
+      { to: '/perfiles/catalogo', label: 'Catálogo', icon: BookOpen, roles: ['rrhh', 'supervisor', 'direccion'], entryFor: ['rrhh', 'supervisor', 'direccion'] },
+    ],
+    shortcuts: [{ label: 'Mi perfil de puesto', to: '/perfiles/mi-perfil', icon: BriefcaseBusiness }],
   },
   {
     num: '10',
@@ -294,5 +312,16 @@ export const MODULES: AppModule[] = [
     available: true,
     // El formulario anónimo es una página pública (sin sesión), fuera de la carcasa.
     shortcuts: [{ label: 'Enviar queja o sugerencia', to: '/buzon-anonimo', icon: MessageSquarePlus }],
+  },
+  {
+    num: 'cfg-festivos',
+    group: 'config',
+    title: 'Festivos',
+    description: 'Calendario de días festivos para el Parte de Horas y las vacaciones.',
+    icon: CalendarOff,
+    path: '/configuracion/festivos',
+    available: true,
+    // Lo mantiene RRHH (antes, pestaña de la Ficha de Empleado; movido el 2026-12-07).
+    roles: ['rrhh'],
   },
 ]

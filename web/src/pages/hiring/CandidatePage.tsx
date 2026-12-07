@@ -118,9 +118,13 @@ function EvaluationFormCard({ item, candidate, run, busy }: { item: Hiring; cand
   const [confirm, confirmDialog] = useConfirm()
   const value = Number(score)
   const valid = score.trim() !== '' && Number.isFinite(value) && value >= 0 && value <= 100
+  const [attempted, setAttempted] = useState(false)
+  const scoreError = attempted && !valid ? (score.trim() === '' ? 'Escribe la calificación.' : 'La calificación va de 0 a 100.') : null
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    setAttempted(true)
+    if (!valid) return
     const ok = await confirm({
       title: `¿Registrar ${formatScore(value)} para ${candidate.fullName}?`,
       description: 'La calificación queda en el expediente del candidato y después no se puede corregir.',
@@ -131,7 +135,7 @@ function EvaluationFormCard({ item, candidate, run, busy }: { item: Hiring; cand
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
+    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
       {confirmDialog}
       {item.evaluationFormUrl ? (
         <a href={item.evaluationFormUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-sm font-semibold text-accent hover:underline">
@@ -140,7 +144,7 @@ function EvaluationFormCard({ item, candidate, run, busy }: { item: Hiring; cand
       ) : (
         <p className="text-xs text-muted">La vacante aún no tiene enlace al formulario; puedes ponerlo en su detalle.</p>
       )}
-      <Field label="Calificación (0 a 100)" id="candidate-score" required>
+      <Field label="Calificación (0 a 100)" id="candidate-score" required error={scoreError}>
         <Input
           type="number"
           min={0}
@@ -159,7 +163,7 @@ function EvaluationFormCard({ item, candidate, run, busy }: { item: Hiring; cand
         />
       </Field>
       <p className="text-xs text-muted">Una vez registrada, la evaluación no se puede corregir.</p>
-      <Button type="submit" loading={busy} disabled={!valid}>
+      <Button type="submit" loading={busy}>
         Registrar evaluación
       </Button>
     </form>
@@ -174,10 +178,15 @@ function HireFormCard({ item, candidate, run, busy }: { item: Hiring; candidate:
   const [email, setEmail] = useState('')
   const [confirm, confirmDialog] = useConfirm()
   const closesVacancy = item.candidateSummary.hired + 1 >= item.positions
-  const validDates = hireDate !== '' && (item.contractType === 'indefinido' || !contractEnd || contractEnd >= hireDate)
+  const [attempted, setAttempted] = useState(false)
+  const hireDateError = hireDate === '' ? 'Elige la fecha de ingreso.' : null
+  const contractEndError =
+    item.contractType === 'proyecto' && contractEnd && hireDate && contractEnd < hireDate ? 'El fin del contrato no puede ser anterior al ingreso.' : null
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    setAttempted(true)
+    if (hireDateError || contractEndError) return
     const ok = await confirm({
       title: `¿Contratar a ${candidate.fullName}?`,
       description: closesVacancy
@@ -197,16 +206,16 @@ function HireFormCard({ item, candidate, run, busy }: { item: Hiring; candidate:
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
+    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
       {confirmDialog}
       <p className="text-xs text-muted">
         Se creará su ficha con el puesto, departamento, analítica y tipo de contrato de la vacante. Número y correo de empresa se pueden completar después.
       </p>
-      <Field label="Fecha de ingreso (Alta IMSS)" id="hire-date" required>
+      <Field label="Fecha de ingreso (Alta IMSS)" id="hire-date" required error={attempted ? hireDateError : null}>
         <DatePicker value={hireDate} onChange={setHireDate} />
       </Field>
       {item.contractType === 'proyecto' && (
-        <Field label="Fin del contrato" id="hire-contract-end" optional>
+        <Field label="Fin del contrato" id="hire-contract-end" optional error={attempted ? contractEndError : null}>
           <DatePicker min={hireDate || undefined} value={contractEnd} onChange={setContractEnd} />
         </Field>
       )}
@@ -227,8 +236,8 @@ function HireFormCard({ item, candidate, run, busy }: { item: Hiring; candidate:
           onChange={(event) => setEmail(event.target.value)}
         />
       </Field>
-      <Button type="submit" disabled={busy || !validDates}>
-        {busy ? 'Contratando…' : 'Contratar y crear ficha'}
+      <Button type="submit" loading={busy}>
+        Contratar y crear ficha
       </Button>
     </form>
   )

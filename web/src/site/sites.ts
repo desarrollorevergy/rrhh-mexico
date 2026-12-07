@@ -20,10 +20,10 @@ export const SITES: Site[] = [
 
 export const SITE_STORAGE_KEY = 'site'
 
-/** La sede se recuerda solo durante la sesión del navegador: al volver a entrar se elige de nuevo. */
+/** La sede se recuerda en el dispositivo (decisión del usuario, 2026-12-07): solo se elige la primera vez o al cambiarla. */
 export function readStoredSite(): Site | null {
   try {
-    const code = sessionStorage.getItem(SITE_STORAGE_KEY)
+    const code = localStorage.getItem(SITE_STORAGE_KEY)
     return SITES.find((site) => site.code === code) ?? null
   } catch {
     return null

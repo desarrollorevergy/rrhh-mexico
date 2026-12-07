@@ -47,6 +47,38 @@ const DIALOG_TEXT = {
   cancel: { title: 'Cancelar solicitud aprobada', label: 'Motivo de la cancelación', button: 'Cancelar solicitud', note: 'La ausencia deja de contar y, si eran vacaciones, los días vuelven al saldo.' },
 }
 
+/** Lo que ayuda a decidir: saldo que le quedará y quién más del equipo falta esos días. */
+function DecisionContext({ item }: { item: ReviewItem }) {
+  return (
+    <div className="mt-3 flex flex-col gap-1.5 border-t border-border pt-3 text-xs">
+      {item.type === 'vacation' && (
+        <p className={item.balance && item.balance.available < 0 ? 'font-semibold text-danger-ink' : 'text-secondary'}>
+          <span className="font-semibold">Saldo:</span>{' '}
+          {item.balance
+            ? `le quedarán ${daysLabel(item.balance.available)} de ${daysLabel(item.balance.entitlement)} de su año de servicio${item.balance.available < 0 ? ' (saldo negativo)' : ''}.`
+            : 'sin fecha de ingreso en su ficha, no hay saldo calculado.'}
+        </p>
+      )}
+      {item.overlaps.length === 0 ? (
+        <p className="text-muted">Nadie más de su equipo falta esos días.</p>
+      ) : (
+        <div className="text-secondary">
+          <span className="font-semibold">También faltan de su equipo:</span>
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {item.overlaps.map((overlap) => (
+              <li key={`${overlap.employeeName}-${overlap.startDate}`}>
+                {overlap.employeeName} · {TYPE_LABELS[overlap.type].toLowerCase()} {formatDate(overlap.startDate)}
+                {overlap.startDate !== overlap.endDate && ` – ${formatDate(overlap.endDate)}`}
+                {overlap.status === 'pending' && <span className="text-muted"> (pendiente)</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
 // Solicitudes por revisar: las de su equipo para el supervisor, todas para RRHH.
 export default function ReviewPage() {
   const { roles } = useAuth()
@@ -235,6 +267,8 @@ export default function ReviewPage() {
                 )}
               </div>
             </div>
+
+            {item.canDecide && <DecisionContext item={item} />}
 
             {(item.comment || item.reason) && (
               <div className="mt-3 flex flex-col gap-2 border-t border-border pt-3 text-xs">

@@ -16,17 +16,23 @@ const ComplaintDetailPage = lazy(() => import('./pages/complaints/ComplaintDetai
 const PublicComplaintsPage = lazy(() => import('./pages/complaints/PublicComplaintsPage.tsx'))
 const EmployeeFilePage = lazy(() => import('./pages/admin/EmployeeFilePage.tsx'))
 const EmployeeFormPage = lazy(() => import('./pages/admin/EmployeeFormPage.tsx'))
-const AdminPage = lazy(() => import('./pages/admin/AdminPage.tsx'))
+const EmployeesLayout = lazy(() => import('./pages/admin/EmployeesLayout.tsx'))
+const EmployeesListPage = lazy(() => import('./pages/admin/EmployeesListPage.tsx'))
+const MyFilePage = lazy(() => import('./pages/admin/MyFilePage.tsx'))
+const HolidaysPage = lazy(() => import('./pages/admin/HolidaysPage.tsx'))
 const HiringLayout = lazy(() => import('./pages/hiring/HiringLayout.tsx'))
 const HiringMinePage = lazy(() => import('./pages/hiring/MinePage.tsx'))
 const HiringNewPage = lazy(() => import('./pages/hiring/NewPage.tsx'))
 const HiringReviewPage = lazy(() => import('./pages/hiring/ReviewPage.tsx'))
+const HiringOpenPage = lazy(() => import('./pages/hiring/OpenPage.tsx'))
 const HiringDetailPage = lazy(() => import('./pages/hiring/DetailPage.tsx'))
 const HiringCandidatePage = lazy(() => import('./pages/hiring/CandidatePage.tsx'))
 const HiringAddCandidatePage = lazy(() => import('./pages/hiring/AddCandidatePage.tsx'))
 const OnboardingPage = lazy(() => import('./pages/onboarding/OnboardingPage.tsx'))
 const OnboardingMaterialFormPage = lazy(() => import('./pages/onboarding/MaterialFormPage.tsx'))
-const ProfilesPage = lazy(() => import('./pages/profiles/ProfilesPage.tsx'))
+const ProfilesLayout = lazy(() => import('./pages/profiles/ProfilesLayout.tsx'))
+const ProfilesCatalogPage = lazy(() => import('./pages/profiles/CatalogPage.tsx'))
+const MyProfilePage = lazy(() => import('./pages/profiles/MyProfilePage.tsx'))
 const ProfileDetailPage = lazy(() => import('./pages/profiles/ProfileDetailPage.tsx'))
 const ProfileFormPage = lazy(() => import('./pages/profiles/ProfileFormPage.tsx'))
 const TerminationsLayout = lazy(() => import('./pages/terminations/TerminationsLayout.tsx'))
@@ -87,6 +93,7 @@ function AuthenticatedApp() {
             <Route path="mias" element={<HiringMinePage />} />
             <Route path="nueva" element={<HiringNewPage />} />
             <Route path="revision" element={<HiringReviewPage />} />
+            <Route path="abiertas" element={<HiringOpenPage />} />
             <Route path=":id" element={<HiringDetailPage />} />
             <Route path=":id/candidatos/nuevo" element={<HiringAddCandidatePage />} />
             <Route path=":id/candidatos/:linkId" element={<HiringCandidatePage />} />
@@ -110,63 +117,35 @@ function AuthenticatedApp() {
             path="empleados"
             element={
               <Suspense fallback={<PageSkeleton />}>
-                <AdminPage />
+                <EmployeesLayout />
               </Suspense>
             }
-          />
-          <Route
-            path="empleados/nuevo"
-            element={
-              <Suspense fallback={<PageSkeleton />}>
-                <EmployeeFormPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="empleados/:id"
-            element={
-              <Suspense fallback={<PageSkeleton />}>
-                <EmployeeFilePage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="empleados/:id/editar"
-            element={
-              <Suspense fallback={<PageSkeleton />}>
-                <EmployeeFormPage />
-              </Suspense>
-            }
-          />
+          >
+            <Route path="mi-ficha" element={<MyFilePage />} />
+            <Route path="lista" element={<EmployeesListPage />} />
+            <Route path="nuevo" element={<EmployeeFormPage />} />
+            <Route path=":id" element={<EmployeeFilePage />} />
+            <Route path=":id/editar" element={<EmployeeFormPage />} />
+          </Route>
           <Route
             path="perfiles"
             element={
               <Suspense fallback={<PageSkeleton />}>
-                <ProfilesPage />
+                <ProfilesLayout />
               </Suspense>
             }
-          />
+          >
+            <Route path="mi-perfil" element={<MyProfilePage />} />
+            <Route path="catalogo" element={<ProfilesCatalogPage />} />
+            <Route path="nuevo" element={<ProfileFormPage />} />
+            <Route path=":id" element={<ProfileDetailPage />} />
+            <Route path=":id/editar" element={<ProfileFormPage />} />
+          </Route>
           <Route
-            path="perfiles/nuevo"
+            path="configuracion/festivos"
             element={
               <Suspense fallback={<PageSkeleton />}>
-                <ProfileFormPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="perfiles/:id"
-            element={
-              <Suspense fallback={<PageSkeleton />}>
-                <ProfileDetailPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="perfiles/:id/editar"
-            element={
-              <Suspense fallback={<PageSkeleton />}>
-                <ProfileFormPage />
+                <HolidaysPage />
               </Suspense>
             }
           />

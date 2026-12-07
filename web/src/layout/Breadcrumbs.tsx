@@ -4,6 +4,7 @@ import { useAuth } from '../auth/authContext.ts'
 import { entryPath, moduleOfPath, sectionOfPath, visibleSections } from '../navigation/modules.ts'
 import { usePublishedPageLabel } from '../navigation/pageLabel.ts'
 import { useSite } from '../site/sites.ts'
+import { cx } from '../ui/index.ts'
 
 /**
  * Último tramo de la ruta cuando no es una pantalla de la navegación («/empleados/12/editar» → «Editar»).
@@ -50,8 +51,9 @@ export function Breadcrumbs() {
         {crumbs.map((crumb, index) => {
           const last = index === crumbs.length - 1
           return (
-            <li key={`${crumb.label}-${index}`} className="flex min-w-0 items-center gap-1">
-              {index > 0 && <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-faint" />}
+            // Por debajo de 1024 px (tableta) no caben todas: solo la pantalla actual.
+            <li key={`${crumb.label}-${index}`} className={cx('flex min-w-0 items-center gap-1', !last && 'max-lg:hidden')}>
+              {index > 0 && <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-faint max-lg:hidden" />}
               {last || !crumb.to ? (
                 <span aria-current={last ? 'page' : undefined} className="truncate font-semibold text-text">
                   {crumb.label}

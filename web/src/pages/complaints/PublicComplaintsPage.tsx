@@ -283,7 +283,7 @@ export default function PublicComplaintsPage() {
             <img src={logo} alt="Revergy" className="h-11 w-[130px] object-contain" />
           </span>
           <span className="hidden rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent sm:inline-flex">
-            Canal confidencial y 100 % anónimo
+            Canal confidencial y 100&nbsp;% anónimo
           </span>
         </div>
         <ThemeToggle />

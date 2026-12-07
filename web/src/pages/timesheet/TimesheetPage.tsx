@@ -28,7 +28,7 @@ import {
   syncQueue,
   type SyncReport,
 } from './offline.ts'
-import { CARD, Field, PageHeader, Select } from '../../ui/index.ts'
+import { CARD, Field, PageHeader, SegmentedControl } from '../../ui/index.ts'
 
 const CLOCK_BUTTON =
   'h-[52px] w-full cursor-pointer rounded-control text-lg font-bold text-white shadow-raised active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-ink disabled:shadow-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
@@ -42,6 +42,26 @@ function unreachable(cause: unknown): 'offline' | 'session' | null {
   if (cause instanceof NetworkError) return 'offline'
   if (cause instanceof ApiError && cause.status === 401) return 'session'
   return null
+}
+
+/** La última analítica con la que fichó cada persona en este dispositivo: se propone al día siguiente. */
+const lastProjectKey = (email: string) => `rrhh.timesheet.lastProject.${email.toLowerCase()}`
+
+function readLastProject(email: string): number | null {
+  try {
+    const value = Number(localStorage.getItem(lastProjectKey(email)))
+    return Number.isInteger(value) && value > 0 ? value : null
+  } catch {
+    return null
+  }
+}
+
+function saveLastProject(email: string, projectId: number) {
+  try {
+    localStorage.setItem(lastProjectKey(email), String(projectId))
+  } catch {
+    // Sin almacenamiento solo se pierde la sugerencia.
+  }
 }
 
 const STORAGE_ERROR = 'No se pudo guardar el fichaje en este dispositivo. Inténtalo de nuevo cuando tengas conexión.'
@@ -80,7 +100,7 @@ export default function TimesheetPage() {
   const [saving, setSaving] = useState(false)
 
   // Borrador: lo que se elige antes de fichar la entrada.
-  const [projectId, setProjectId] = useState<number | null>(null)
+  const [chosenProject, setProjectId] = useState<number | null>(() => readLastProject(user.email))
   const [shiftType, setShiftType] = useState<ShiftType | ''>('')
   const [perDiem, setPerDiem] = useState(false)
   const [draftComment, setDraftComment] = useState('')
@@ -216,6 +236,8 @@ export default function TimesheetPage() {
   const locked = state !== 'pending' || saving
   const approved = entry?.status === 'approved'
   const comment = entry ? (entry.comment ?? '') : draftComment
+  // La analítica recordada solo vale si sigue en el catálogo activo.
+  const projectId = projects.some((project) => project.id === chosenProject) ? chosenProject : null
   const canClockIn = projectId !== null && shiftType !== '' && !saving
 
   const saveComment = async (text: string) => {
@@ -336,20 +358,16 @@ export default function TimesheetPage() {
         </Field>
 
         <Field label="Tipo de jornada" id="ts-shift" className="mb-4">
-          <Select
-            controlSize="lg"
+          <SegmentedControl
+            size="lg"
             disabled={locked}
             value={entry ? entry.shiftType : shiftType}
-            onChange={(event) => setShiftType(event.target.value as ShiftType | '')}
-          >
-            <option value="">Seleccionar…</option>
-            {SHIFT_TYPES.map((type) => (
-              <option key={type.id} value={type.id}>{type.label}</option>
-            ))}
-          </Select>
+            onChange={setShiftType}
+            options={SHIFT_TYPES.map((type) => ({ value: type.id, label: type.label }))}
+          />
         </Field>
 
-        <label className={`mb-4 flex items-center justify-between gap-3 ${locked ? 'opacity-60' : 'cursor-pointer'}`}>
+        <label className={`relative mb-4 flex items-center justify-between gap-3 ${locked ? 'opacity-60' : 'cursor-pointer'}`}>
           <span className="text-base font-semibold text-text">Aplicar dieta</span>
           <input
             id="ts-per-diem"
@@ -391,6 +409,7 @@ export default function TimesheetPage() {
                 onClick={() => {
                   if (projectId === null || shiftType === '') return
                   const project = projects.find((item) => item.id === projectId)
+                  saveLastProject(user.email, projectId)
                   void run(
                     () => timesheetApi.clockIn({ projectId, shiftType, perDiem, comment: draftComment }),
                     () =>

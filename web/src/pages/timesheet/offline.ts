@@ -75,6 +75,15 @@ function saveQueue(email: string, queue: OfflineRecord[]): boolean {
 }
 
 /** Última respuesta del servidor, para poder mostrar la jornada sin red. */
+/**
+ * ¿Ya fichó alguna vez esta persona desde este dispositivo? El inicio solo consulta el fichaje del día
+ * si es así: la primera petición al Parte de Horas crea la ficha básica, y eso debe pasar al entrar al
+ * módulo, no por abrir el inicio.
+ */
+export function hasUsedTimesheet(email: string): boolean {
+  return read<TodayView>(todayKey(email)) !== null || loadQueue(email).length > 0
+}
+
 export function cacheToday(email: string, today: TodayView): void {
   write(todayKey(email), today)
 }

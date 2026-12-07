@@ -37,7 +37,7 @@ export default function ProfileDetailPage() {
   const navigate = useNavigate()
   const { roles } = useAuth()
   const isHr = hasRole(roles, 'rrhh')
-  const back = (location.state as { from?: string } | null)?.from ?? '/perfiles'
+  const back = (location.state as { from?: string } | null)?.from ?? '/perfiles/catalogo'
 
   const [profile, setProfile] = useState<JobProfileDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -82,7 +82,7 @@ export default function ProfileDetailPage() {
     try {
       const result = await profilesApi.remove(profile.id)
       if (result.outcome === 'deleted') {
-        void navigate('/perfiles', { replace: true })
+        void navigate('/perfiles/catalogo', { replace: true })
         return
       }
       setProfile(result.profile)

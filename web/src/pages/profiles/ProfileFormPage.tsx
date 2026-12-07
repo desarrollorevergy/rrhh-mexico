@@ -63,7 +63,7 @@ export default function ProfileFormPage() {
   const params = useParams()
   const id = params.id === undefined ? null : Number(params.id)
   const navigate = useNavigate()
-  const backTo = id === null ? '/perfiles' : `/perfiles/${id}`
+  const backTo = id === null ? '/perfiles/catalogo' : `/perfiles/${id}`
 
   const [form, setForm] = useState<FormState | null>(id === null ? EMPTY : null)
   const [departments, setDepartments] = useState<{ id: number; name: string }[]>([])

@@ -1,4 +1,4 @@
-import { EyeOff, Pencil } from 'lucide-react'
+import { CalendarDays, EyeOff, Pencil, UserMinus } from 'lucide-react'
 import { usePageLabel } from '../../navigation/pageLabel.ts'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -138,6 +138,48 @@ export function EmployeeFileView({ employee, canEdit }: { employee: EmployeeFile
   )
 }
 
+/** Hoy como AAAA-MM-DD en la fecha local del dispositivo. */
+function todayKey(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+/**
+ * Avisos y accesos del expediente para quien gestiona al empleado: contrato vencido con la ficha aún
+ * activa, sus vacaciones (RRHH) y pedir su baja (RRHH o su responsable; la API comprueba el alcance).
+ */
+function FileNotices({ employee }: { employee: EmployeeFile }) {
+  const { roles } = useAuth()
+  const isHr = hasRole(roles, 'rrhh')
+  const canRequestTermination = employee.isActive && hasRole(roles, 'rrhh', 'supervisor')
+  const contractExpired =
+    employee.isActive && employee.contractType !== 'indefinido' && employee.contractEnd !== null && employee.contractEnd < todayKey()
+
+  return (
+    <>
+      {contractExpired && (
+        <Alert tone="warning">
+          El contrato terminó el {formatDate(employee.contractEnd!)} y la ficha sigue activa. Renueva el contrato en la ficha o solicita la baja.
+        </Alert>
+      )}
+      {(isHr || canRequestTermination) && (
+        <div className="flex flex-wrap gap-2">
+          {isHr && (
+            <Link to={`/vacaciones/saldos?buscar=${encodeURIComponent(employee.employeeNumber)}`} className={buttonClasses({ variant: 'secondary', size: 'sm' })}>
+              <CalendarDays size={15} aria-hidden="true" /> Saldo de vacaciones
+            </Link>
+          )}
+          {canRequestTermination && (
+            <Link to={`/bajas/nueva?colaborador=${employee.id}`} className={buttonClasses({ variant: 'secondary', size: 'sm' })}>
+              <UserMinus size={15} aria-hidden="true" /> Solicitar baja
+            </Link>
+          )}
+        </div>
+      )}
+    </>
+  )
+}
+
 // Expediente de un empleado: RRHH lo ve completo y lo edita; el responsable y Dirección, sin
 // datos sensibles. Qué se ve lo decide la API.
 export default function EmployeeFilePage() {
@@ -167,14 +209,17 @@ export default function EmployeeFilePage() {
 
   return (
     <div className="mx-auto max-w-wide px-4 py-6 text-text min-[700px]:px-8">
-      <PageHeader eyebrow="FICHA DE EMPLEADO" title="Expediente del empleado" back="/empleados" />
+      <PageHeader eyebrow="FICHA DE EMPLEADO" title="Expediente del empleado" back="/empleados/lista" />
 
       {error && <Alert tone="danger" className="mt-4">{error}</Alert>}
       {!employee && !error && <DetailSkeleton />}
 
       {employee && (
-        <div className="mt-4">
-          <EmployeeFileView employee={employee} canEdit={hasRole(roles, 'rrhh')} />
+        <div className="mt-4 flex flex-col gap-4">
+          <FileNotices employee={employee} />
+          <div>
+            <EmployeeFileView employee={employee} canEdit={hasRole(roles, 'rrhh')} />
+          </div>
         </div>
       )}
     </div>

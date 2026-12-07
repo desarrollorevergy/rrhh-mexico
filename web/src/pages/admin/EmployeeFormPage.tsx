@@ -40,6 +40,9 @@ const TEXT_FIELDS = [
 type TextField = (typeof TEXT_FIELDS)[number]
 type FormState = Record<TextField, string> & { isActive: boolean; criminalRecordLetter: boolean }
 
+/** Opción de la lista de departamentos que abre el alta de uno nuevo. */
+const NEW_DEPARTMENT = '__new__'
+
 const ID_FIELDS: readonly TextField[] = ['departmentId', 'supervisorId', 'projectId', 'jobProfileId']
 
 function emptyForm(): FormState {
@@ -87,6 +90,8 @@ export default function EmployeeFormPage() {
   const [projects, setProjects] = useState<Project[]>([])
   const [profiles, setProfiles] = useState<JobProfileSummary[]>([])
   const [newDepartment, setNewDepartment] = useState('')
+  // Alta de un departamento nuevo abierta en lugar de la lista («Volver» la cierra sin cambiar nada).
+  const [addingDepartment, setAddingDepartment] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -121,7 +126,7 @@ export default function EmployeeFormPage() {
     }
   }, [id])
 
-  const backTo = id === null ? '/empleados' : `/empleados/${id}`
+  const backTo = id === null ? '/empleados/lista' : `/empleados/${id}`
 
   if (loadError) {
     return (
@@ -197,6 +202,7 @@ export default function EmployeeFormPage() {
       setDepartments((list) => [...list, created].sort((a, b) => a.name.localeCompare(b.name)))
       set('departmentId', created.id.toString())
       setNewDepartment('')
+      setAddingDepartment(false)
     } catch (cause) {
       setFormError(messageOf(cause))
     }
@@ -274,18 +280,53 @@ export default function EmployeeFormPage() {
             projects.map((project) => ({ id: String(project.id), label: project.name ? `${project.code} · ${project.name}` : project.code })),
             true,
           )}
-          {select('departmentId', 'Departamento', 'Sin departamento', departments.map((item) => [String(item.id), item.name]))}
+          {/* El alta de un departamento nuevo es una opción más de la lista: aparece donde se elige. */}
           <Field
-            label="Añadir departamento"
-            id="emp-new-department"
-            hint="Si no está en la lista, créalo aquí y quedará elegido."
+            label="Departamento"
+            id="emp-departmentId"
+            hint={addingDepartment ? 'Escribe el nombre: se crea y queda elegido.' : undefined}
           >
-            <div className="flex gap-2">
-              <Input maxLength={100} value={newDepartment} onChange={(event) => setNewDepartment(event.target.value)} />
-              <Button variant="secondary" disabled={!newDepartment.trim()} onClick={() => void addDepartment()}>
-                Añadir
-              </Button>
-            </div>
+            {!addingDepartment ? (
+              <Select
+                value={form.departmentId}
+                onChange={(event) => {
+                  if (event.target.value === NEW_DEPARTMENT) {
+                    setNewDepartment('')
+                    setAddingDepartment(true)
+                  } else set('departmentId', event.target.value)
+                }}
+              >
+                <option value="">Sin departamento</option>
+                {departments.map((item) => (
+                  <option key={item.id} value={String(item.id)}>{item.name}</option>
+                ))}
+                <option value={NEW_DEPARTMENT}>+ Añadir departamento…</option>
+              </Select>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  autoFocus
+                  className="basis-full"
+                  maxLength={100}
+                  placeholder="Nombre del departamento"
+                  value={newDepartment}
+                  onChange={(event) => setNewDepartment(event.target.value)}
+                  onKeyDown={(event) => {
+                    // Enter crea el departamento, no envía el formulario de la ficha.
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      void addDepartment()
+                    }
+                  }}
+                />
+                <Button variant="secondary" disabled={!newDepartment.trim()} onClick={() => void addDepartment()}>
+                  Añadir
+                </Button>
+                <Button variant="ghost" onClick={() => setAddingDepartment(false)}>
+                  Volver
+                </Button>
+              </div>
+            )}
           </Field>
           {combo(
             'supervisorId',

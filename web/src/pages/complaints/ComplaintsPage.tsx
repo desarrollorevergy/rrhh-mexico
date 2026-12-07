@@ -188,7 +188,7 @@ export default function ComplaintsPage() {
           <div>
             <Eyebrow>BUZÓN DE QUEJAS</Eyebrow>
             <h1 className="text-xl font-bold">
-              {isDirectAdmin ? 'Bandeja reservada a RRHH y Comité de Ética' : 'Canal confidencial y 100 % anónimo'}
+              {isDirectAdmin ? 'Bandeja reservada a RRHH y Comité de Ética' : 'Canal confidencial y 100\u00a0% anónimo'}
             </h1>
           </div>
         </div>

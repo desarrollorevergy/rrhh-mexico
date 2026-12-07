@@ -1,5 +1,5 @@
 import { ArrowLeft, Pencil } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CorrectEntryDialog } from '../CorrectEntryDialog.tsx'
 import {
   addDaysKey,
@@ -27,6 +27,8 @@ interface Props {
   /** Solo consulta (panel de RRHH): sin aprobar, rechazar, corregir ni historial. */
   readOnly?: boolean
   backLabel?: string
+  /** Siguiente semana pendiente del equipo, cuando esta ya está decidida. */
+  next?: { label: string; open: () => void }
 }
 
 const dayLabel = (date: string) =>
@@ -47,7 +49,13 @@ function Kpi({ label, value, strong = false }: { label: string; value: string; s
 
 // Revisión semanal de un colaborador: detalle día por día, aprobar o rechazar.
 // RRHH usa la misma pantalla en solo lectura.
-export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backLabel = 'Volver al consolidado' }: Props) {
+export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backLabel = 'Volver al consolidado', next }: Props) {
+  const [decided, setDecided] = useState(false)
+  // Al abrir una semana (también la «siguiente») se empieza por arriba, no donde se quedó la anterior.
+  const top = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    top.current?.scrollIntoView({ block: 'start' })
+  }, [])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState(false)
@@ -63,7 +71,9 @@ export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backL
     setSaving(true)
     setError(null)
     try {
-      onChange?.(await action())
+      const updated = await action()
+      onChange?.(updated)
+      if (updated.status !== week.status) setDecided(true)
       setRejecting(false)
       setCorrecting(null)
       setHistoryVersion((version) => version + 1)
@@ -75,7 +85,7 @@ export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backL
   }
 
   return (
-    <div className="mx-auto max-w-page px-3 py-4 text-text min-[700px]:px-6">
+    <div ref={top} className="mx-auto max-w-page px-3 py-4 text-text min-[700px]:px-6">
       <button
         type="button"
         onClick={onBack}
@@ -119,6 +129,21 @@ export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backL
             )}
           </div>
         </div>
+
+        {decided && week.status !== 'pending' && (
+          <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-control bg-accent-soft-strong px-3 py-2 text-sm">
+            <span className="font-semibold text-text">
+              {week.status === 'approved' ? 'Semana aprobada. Ya está disponible para RRHH.' : 'Semana rechazada. Volvió al colaborador para corregirla.'}
+            </span>
+            {next ? (
+              <Button size="sm" onClick={next.open}>
+                Siguiente: {next.label} ›
+              </Button>
+            ) : (
+              <span className="text-muted">No quedan semanas pendientes con este filtro.</span>
+            )}
+          </div>
+        )}
 
         {week.corrected && (
           <p className="mt-3 rounded-control bg-accent-soft-strong px-3 py-2 text-sm">

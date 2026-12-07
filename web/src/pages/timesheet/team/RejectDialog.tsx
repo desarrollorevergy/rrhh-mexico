@@ -35,7 +35,7 @@ export function RejectDialog({ days, saving, error, onConfirm, onClose }: Props)
       onConfirm={() => onConfirm(selected, reason.trim())}
       onClose={onClose}
     >
-      <fieldset>
+      <fieldset className="relative">
         <legend className="sr-only">Días a corregir</legend>
         <ul className="flex flex-col gap-1">
           {days.map((day) => (

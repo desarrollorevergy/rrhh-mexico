@@ -6,7 +6,16 @@ import { Badge, formatDate, ListRow, ProgressSteps } from '../../ui/index.ts'
 // y los componentes visuales en ../../ui.
 
 /** Fila de una lista de vacantes: abre su detalle. En las autorizadas, cómo van los candidatos. */
-export function HiringRow({ item, showRequester = false }: { item: Hiring; showRequester?: boolean }) {
+export function HiringRow({
+  item,
+  showRequester = false,
+  hideStage = false,
+}: {
+  item: Hiring
+  showRequester?: boolean
+  /** En una lista de un solo estado (vacantes abiertas) la etiqueta diría lo mismo en todas las filas. */
+  hideStage?: boolean
+}) {
   return (
     <ListRow
       to={`/contratacion/${item.id}`}
@@ -24,7 +33,7 @@ export function HiringRow({ item, showRequester = false }: { item: Hiring; showR
       ]
         .filter(Boolean)
         .join(' · ')}
-      right={<Badge tone={STAGE_TONES[item.stage]}>{STAGE_LABELS[item.stage]}</Badge>}
+      right={hideStage ? undefined : <Badge tone={STAGE_TONES[item.stage]}>{STAGE_LABELS[item.stage]}</Badge>}
     >
       {item.stage === 'authorized' || item.stage === 'filled' ? (
         <p className="text-xs font-medium text-muted">{summaryLabel(item.candidateSummary, item.positions)}</p>

@@ -179,6 +179,24 @@ describe.skipIf(!db)('Revisión de ausencias: supervisor y RRHH', () => {
     // El colaborador ve el mismo saldo.
     expect(await balanceOf(workerId)).toMatchObject({ adjustment: -4, available: 7 })
   })
+
+  it('quien decide ve el saldo que quedará y quién más del equipo falta esos días', async () => {
+    // Pendientes del mismo responsable que coinciden el 1 de diciembre: las vacaciones de la prueba
+    // anterior (1 día) y una incapacidad del compañero.
+    const sick = await service.create(newcomerId, { type: 'sick_leave', startDate: '2026-12-01', endDate: '2026-12-02', comment: null }, MX)
+    const items = await review.list(boss)
+    const vacationItem = items.find((item) => item.employeeId === workerId && item.status === 'pending_supervisor')!
+    expect(vacationItem.balance).toEqual({ available: 7, entitlement: 8 })
+    expect(vacationItem.overlaps).toEqual([
+      { employeeName: `nuevo ${tag}`, type: 'sick_leave', startDate: '2026-12-01', endDate: '2026-12-02', status: 'pending' },
+    ])
+    const sickItem = items.find((item) => item.id === sick.id)!
+    expect(sickItem.balance).toBeNull()
+    expect(sickItem.overlaps).toMatchObject([{ employeeName: `tec ${tag}`, type: 'vacation', status: 'pending' }])
+
+    // A quien no le toca decidir no se le añade nada.
+    expect((await review.list(hr)).find((item) => item.id === sick.id)).toMatchObject({ canDecide: false, balance: null, overlaps: [] })
+  })
 })
 
 describe.skipIf(!db)('Revisión de ausencias por HTTP', () => {

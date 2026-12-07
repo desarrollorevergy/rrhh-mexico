@@ -13,11 +13,13 @@ const WHITE_CROP = '541 541 2473 553'
  * Logotipo horizontal de Revergy para la cabecera: en color en modo claro y la versión oficial en
  * blanco en modo oscuro (el texto gris del de color no se lee sobre fondo oscuro).
  */
-export function BrandLogo() {
+export function BrandLogo({ size = 'md' }: { size?: 'md' | 'lg' }) {
+  // md: cabecera. lg: pantallas sin carcasa, como la elección de sede.
+  const box = size === 'lg' ? 'h-[40px] w-[176px]' : 'h-[25px] w-[110px]'
   return (
     <>
-      <img src={logoColor} alt="Revergy" className="h-[25px] w-[110px] object-contain in-data-[theme=dark]:hidden" />
-      <svg role="img" aria-label="Revergy" viewBox={WHITE_CROP} className="hidden h-[25px] w-[110px] in-data-[theme=dark]:block">
+      <img src={logoColor} alt="Revergy" className={`${box} object-contain in-data-[theme=dark]:hidden`} />
+      <svg role="img" aria-label="Revergy" viewBox={WHITE_CROP} className={`hidden ${box} in-data-[theme=dark]:block`}>
         <image href={logoWhite} width={WHITE_CANVAS.width} height={WHITE_CANVAS.height} />
       </svg>
     </>
