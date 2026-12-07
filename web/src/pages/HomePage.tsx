@@ -14,7 +14,7 @@ import {
 } from '../navigation/modules.ts'
 import { useSite } from '../site/sites.ts'
 import { Alert, Badge, CARD, cx, Page, PageHeader, Skeleton } from '../ui/index.ts'
-import { Tile } from './home/Tile.tsx'
+import { BrandIcon, Tile } from './home/Tile.tsx'
 import { TodayCard } from './home/TodayCard.tsx'
 import { usePendingWork, type PendingWork } from './home/usePendingWork.ts'
 
@@ -123,7 +123,6 @@ function Dashboard({ siteName }: { siteName: string }) {
 
 /** Acceso rápido: una tarea, con su icono y su nombre en una línea. Compacto: caben 4 por fila. */
 function ShortcutLink({ shortcut }: { shortcut: ModuleShortcut }) {
-  const Icon = shortcut.icon
   return (
     <Link
       to={shortcut.to}
@@ -132,7 +131,8 @@ function ShortcutLink({ shortcut }: { shortcut: ModuleShortcut }) {
         'flex min-h-12 items-center gap-2.5 px-3 py-2 text-sm font-semibold text-text hover:border-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent',
       )}
     >
-      <Icon size={18} aria-hidden="true" className="shrink-0 text-accent" />
+      {/* Mismo icono con el degradado de marca que la selección de sede y los módulos (decisión del usuario, 2026-12-07). */}
+      <BrandIcon icon={shortcut.icon} size="sm" />
       <span className="min-w-0 leading-tight">{shortcut.label}</span>
     </Link>
   )

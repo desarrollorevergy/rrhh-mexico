@@ -15,8 +15,8 @@ import {
 
 interface Props {
   day: WeekDay
-  /** Aviso sobre el formulario, por ejemplo el motivo del rechazo. */
-  notice?: string | null
+  /** Aviso sobre el formulario: el motivo del rechazo (rojo) o una advertencia (ámbar). */
+  notice?: { tone: 'danger' | 'warning'; title?: string; text: string } | null
   saving: boolean
   error: string | null
   onSave: (changes: EntryCorrection) => void
@@ -77,8 +77,8 @@ export function CorrectEntryDialog({ day, notice, saving, error, onSave, onClose
       onClose={onClose}
     >
       {notice && (
-        <Alert tone="danger" size="sm" title="Motivo del rechazo">
-          {notice}
+        <Alert tone={notice.tone} size="sm" title={notice.title}>
+          {notice.text}
         </Alert>
       )}
 

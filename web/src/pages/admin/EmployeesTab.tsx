@@ -224,6 +224,8 @@ export function EmployeesTab({ canCreate, teamOnly }: { canCreate: boolean; team
           />
         </div>
 
+        {/* El responsable no tiene filtro ni acciones: sin contenedor vacío que deje hueco en el móvil. */}
+        {(!teamOnly || canCreate) && (
         <div className="flex flex-wrap items-center gap-2">
           {!teamOnly && (
             // Ancho fijo en el contenedor: el control trae `w-full`.
@@ -259,11 +261,12 @@ export function EmployeesTab({ canCreate, teamOnly }: { canCreate: boolean; team
             </Link>
           )}
         </div>
+        )}
       </div>
 
-      {downloadError && <Alert tone="danger" className="mt-3">{downloadError}</Alert>}
+      {downloadError && <Alert tone="danger">{downloadError}</Alert>}
 
-      <div className="mt-4">
+      <div>
         <DataTable
           caption={teamOnly ? 'Personas a tu cargo' : 'Empleados'}
           rows={employees ? visible : null}

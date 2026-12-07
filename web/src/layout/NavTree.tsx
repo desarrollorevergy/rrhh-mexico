@@ -13,10 +13,11 @@ import {
 } from '../navigation/modules.ts'
 import { cx } from '../ui/index.ts'
 
-// 36 px por elemento (32 px las pantallas del módulo): con los 10 módulos y uno desplegado, la barra
-// cabe en una pantalla de portátil (≈600 px útiles) sin desplazarse.
+// En escritorio, 32 px por módulo y 28 px por pantalla del módulo: con todos los módulos, la
+// configuración y un módulo desplegado, la barra cabe en un portátil (≈620 px útiles) sin desplazarse.
+// En el menú deslizante del móvil, más alto (40 / 36 px) para el dedo.
 const ITEM =
-  'flex min-h-9 w-full items-center gap-3 rounded-control px-3 text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
+  'flex min-h-10 lg:min-h-8 w-full items-center gap-3 rounded-control px-3 text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
 const IDLE = 'text-secondary hover:bg-accent-soft hover:text-text'
 const ACTIVE = 'bg-accent-soft-strong font-semibold text-accent'
 
@@ -51,9 +52,9 @@ export function NavTree({ collapsed = false, onNavigate }: { collapsed?: boolean
       {groups.map((group) => (
         <div key={group.id} role="group" aria-labelledby={collapsed ? undefined : `nav-${group.id}`} aria-label={collapsed ? group.label : undefined}>
           {collapsed ? (
-            <hr className="my-2 border-border" />
+            <hr className="my-1.5 border-border" />
           ) : (
-            <p id={`nav-${group.id}`} className="mt-2 mb-0.5 px-3 text-overline text-muted uppercase">
+            <p id={`nav-${group.id}`} className="mt-2 mb-0.5 px-3 text-overline text-muted uppercase lg:mt-1.5">
               {group.label}
             </p>
           )}
@@ -150,7 +151,7 @@ function ModuleItem({
                 onClick={onNavigate}
                 className={({ isActive }) =>
                   cx(
-                    'flex min-h-8 items-center rounded-control px-3 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
+                    'flex min-h-9 items-center rounded-control lg:min-h-7 px-3 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
                     isActive ? 'font-semibold text-accent' : 'text-secondary hover:bg-accent-soft hover:text-text',
                   )
                 }

@@ -363,7 +363,7 @@ export default function WeekPage() {
       {correctDay && (
         <CorrectEntryDialog
           day={correctDay}
-          notice={correctDay.rejectReason}
+          notice={correctDay.rejectReason ? { tone: 'danger', title: 'Motivo del rechazo', text: correctDay.rejectReason } : null}
           saving={saving}
           error={dialogError}
           onSave={saveCorrection}

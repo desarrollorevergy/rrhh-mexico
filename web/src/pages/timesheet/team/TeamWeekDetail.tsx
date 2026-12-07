@@ -240,7 +240,7 @@ export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backL
                   <td className="px-2 py-1.5 text-right">
                     <button
                       type="button"
-                      title="Corregir jornada"
+                      title={day.status === 'approved' ? 'Corregir jornada (vuelve a pendiente)' : 'Corregir jornada'}
                       aria-label={`Corregir la jornada del ${dayLabel(date)}`}
                       disabled={saving}
                       onClick={() => {
@@ -265,6 +265,12 @@ export function TeamWeekDetail({ week, onChange, onBack, readOnly = false, backL
       {correcting && (
         <CorrectEntryDialog
           day={correcting}
+          // Regla confirmada el 2026-11-13: corregir un día aprobado lo devuelve a pendiente.
+          notice={
+            correcting.status === 'approved'
+              ? { tone: 'warning', text: 'Este día ya está aprobado. Al guardar la corrección vuelve a pendiente y la semana tendrá que aprobarse de nuevo.' }
+              : null
+          }
           saving={saving}
           error={error}
           onClose={() => setCorrecting(null)}

@@ -40,7 +40,7 @@ export function Sidebar() {
       <div className="flex-1 overflow-y-auto [scrollbar-gutter:stable] [scrollbar-width:thin]">
         <NavTree collapsed={collapsed} />
       </div>
-      <div className="border-t border-border p-2">
+      <div className="border-t border-border p-1.5">
         <button
           type="button"
           onClick={toggle}
@@ -48,7 +48,7 @@ export function Sidebar() {
           title={label}
           aria-expanded={!collapsed}
           className={cx(
-            'flex min-h-9 w-full cursor-pointer items-center gap-3 rounded-control px-3 text-sm text-secondary hover:bg-accent-soft hover:text-text focus-visible:outline-2 focus-visible:outline-accent',
+            'flex min-h-8 w-full cursor-pointer items-center gap-3 rounded-control px-3 text-sm text-secondary hover:bg-accent-soft hover:text-text focus-visible:outline-2 focus-visible:outline-accent',
             collapsed && 'justify-center px-0',
           )}
         >

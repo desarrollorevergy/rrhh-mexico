@@ -4,16 +4,17 @@ import { Link } from 'react-router-dom'
 import { CARD, cx } from '../../ui/index.ts'
 
 /** Icono de identidad (módulo, sede) con el degradado de marca; apagado si aún no está disponible. */
-export function BrandIcon({ icon: Icon, muted = false }: { icon: LucideIcon; muted?: boolean }) {
+export function BrandIcon({ icon: Icon, muted = false, size = 'md' }: { icon: LucideIcon; muted?: boolean; size?: 'sm' | 'md' }) {
   return (
     <span
       aria-hidden="true"
       className={cx(
-        'flex size-11 shrink-0 items-center justify-center rounded-control',
+        'flex shrink-0 items-center justify-center rounded-control',
+        size === 'sm' ? 'size-8' : 'size-11',
         muted ? 'bg-neutral-soft text-muted' : 'bg-brand-gradient text-white',
       )}
     >
-      <Icon size={22} strokeWidth={1.75} />
+      <Icon size={size === 'sm' ? 17 : 22} strokeWidth={1.75} />
     </span>
   )
 }
