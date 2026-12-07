@@ -15,7 +15,6 @@ import {
 import { useSite } from '../site/sites.ts'
 import { Alert, Badge, CARD, cx, Page, PageHeader, Skeleton } from '../ui/index.ts'
 import { BrandIcon, Tile } from './home/Tile.tsx'
-import { TodayCard } from './home/TodayCard.tsx'
 import { usePendingWork, type PendingWork } from './home/usePendingWork.ts'
 
 export function HomePage() {
@@ -41,11 +40,7 @@ function Dashboard({ siteName }: { siteName: string }) {
   const [now] = useState(() => new Date())
   const date = now.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
   const today = date.charAt(0).toUpperCase() + date.slice(1)
-  // El fichaje es la tarea diaria de casi todos: va primero, con su estado de hoy.
-  const timesheet = MODULES.find((module) => module.path === '/parte-horas')
-  const canClock = timesheet !== undefined && isModuleAvailable(timesheet, user)
-  // «Fichar» ya está en la tarjeta de hoy: no se repite en los accesos rápidos.
-  const shortcuts = visibleShortcuts(user).filter((shortcut) => !(canClock && shortcut.to === '/parte-horas'))
+  const shortcuts = visibleShortcuts(user)
   const groups = MODULE_GROUPS.map((group) => ({
     ...group,
     modules: MODULES.filter((module) => module.group === group.id && isModuleVisible(module, user)),
@@ -54,8 +49,6 @@ function Dashboard({ siteName }: { siteName: string }) {
   return (
     <Page width="wide" className="gap-8">
       <PageHeader eyebrow={`RECURSOS HUMANOS ${siteName.toUpperCase()}`} title={`Hola, ${firstName}`} subtitle={today} />
-
-      {canClock && <TodayCard />}
 
       {pending.applies && (
         <section aria-labelledby="pending-title" className="flex flex-col gap-3">
