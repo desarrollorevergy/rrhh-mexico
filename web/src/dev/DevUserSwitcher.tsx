@@ -22,12 +22,13 @@ export default function DevUserSwitcher() {
 
   if (users.length === 0) return null
 
+  // En pantallas estrechas no cabe junto al resto de la cabecera: se prueba con la ventana ancha.
   return (
-    <>
+    <div className="hidden shrink-0 items-center gap-3 sm:flex">
     <Link
       to="/dev/aprobaciones"
       title="Prueba del motor de aprobaciones (solo desarrollo)"
-      className="hidden text-sm font-semibold text-accent hover:underline min-[700px]:inline"
+      className="hidden shrink-0 text-sm font-semibold text-accent hover:underline xl:inline"
     >
       Aprobaciones
     </Link>
@@ -40,7 +41,7 @@ export default function DevUserSwitcher() {
         // Recarga completa: toda la app vuelve a pedir sus datos con el nuevo usuario.
         window.location.reload()
       }}
-      className="h-11 max-w-[11rem] cursor-pointer rounded-lg border border-dashed border-accent bg-surface px-2 text-sm font-medium text-text focus-visible:outline-2 focus-visible:outline-accent"
+      className="h-9 max-w-[10rem] cursor-pointer rounded-control border border-dashed border-accent bg-surface px-2 text-sm font-medium text-text focus-visible:outline-2 focus-visible:outline-accent"
     >
       {users.map((user) => (
         <option key={user.id} value={user.id}>
@@ -48,6 +49,6 @@ export default function DevUserSwitcher() {
         </option>
       ))}
     </select>
-    </>
+    </div>
   )
 }

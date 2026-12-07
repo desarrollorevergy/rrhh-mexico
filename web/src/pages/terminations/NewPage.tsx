@@ -1,7 +1,6 @@
-import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_BOX, INPUT, LABEL, messageOf } from '../admin/ui.ts'
+import { messageOf } from '../admin/ui.ts'
 import {
   formatDate,
   projectLabel,
@@ -12,7 +11,20 @@ import {
   type Survey,
   type TerminationType,
 } from './api.ts'
-import { CARD } from './parts.tsx'
+import {
+  Alert,
+  Button,
+  buttonClasses,
+  CARD,
+  ComboBox,
+  DatePicker,
+  DetailSkeleton,
+  Field,
+  Page,
+  PageHeader,
+  Select,
+  Textarea,
+} from '../../ui/index.ts'
 
 type Scores = Record<keyof Survey, number | null>
 const NO_SCORES: Scores = { quality: null, proactivity: null, attendance: null, teamwork: null, safety: null }
@@ -71,44 +83,37 @@ export default function NewPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-3 py-4 text-text">
-      <div className="flex items-center gap-3">
-        <Link
-          to="/bajas/mias"
-          aria-label="Volver a mis solicitudes"
-          title="Volver a mis solicitudes"
-          className="rounded-lg p-2 text-secondary hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <ArrowLeft size={20} />
-        </Link>
-        <h1 className="text-xl font-bold">Nueva solicitud de baja</h1>
-      </div>
+    <Page width="form">
+      <PageHeader eyebrow="SOLICITUDES DE BAJA" title="Nueva solicitud de baja" back="/bajas/mias" />
 
-      {loadError && <p className={`${ERROR_BOX} mt-4`}>{loadError}</p>}
+      {loadError && <Alert tone="danger">{loadError}</Alert>}
+      {!data && !loadError && <DetailSkeleton />}
 
       {data && data.employees.length === 0 && (
-        <p className={`${CARD} mt-4 p-4 text-sm text-muted`}>
+        <p className={`${CARD} p-4 text-sm text-muted`}>
           No hay colaboradores a los que puedas solicitar la baja: solo los de tu equipo directo, sin otra baja en curso.
         </p>
       )}
 
       {data && data.employees.length > 0 && (
-        <form onSubmit={(event) => void submit(event)} className="mt-4 flex flex-col gap-4">
+        <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
           <section className={`${CARD} flex flex-col gap-3 p-4`}>
-            <h2 className="text-xs font-bold tracking-wider text-secondary uppercase">Colaborador</h2>
-            <div>
-              <label className={LABEL} htmlFor="termination-employee">Colaborador</label>
-              <select id="termination-employee" required className={INPUT} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
-                <option value="">Elige un colaborador</option>
-                {data.employees.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.fullName} ({item.employeeNumber})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <h2 className="text-overline text-secondary uppercase">Colaborador</h2>
+            <Field label="Colaborador" id="termination-employee" required>
+              <ComboBox
+                value={employeeId || null}
+                options={data.employees.map((item) => ({
+                  id: String(item.id),
+                  label: item.fullName,
+                  description: [item.employeeNumber, item.jobTitle].filter(Boolean).join(' · '),
+                }))}
+                onChange={(key) => setEmployeeId(key ?? '')}
+                placeholder="Busca por nombre o número"
+                emptyText="Ningún colaborador coincide con la búsqueda."
+              />
+            </Field>
             {employee && (
-              <dl className="grid gap-2 rounded-xl bg-accent-soft p-3 text-sm min-[600px]:grid-cols-3">
+              <dl className="grid gap-2 rounded-card bg-accent-soft p-3 text-sm min-[600px]:grid-cols-3">
                 <div>
                   <dt className="text-xs text-muted">Puesto</dt>
                   <dd className="font-medium">{employee.jobTitle ?? '—'}</dd>
@@ -126,48 +131,39 @@ export default function NewPage() {
           </section>
 
           <section className={`${CARD} grid gap-3 p-4 min-[600px]:grid-cols-2`}>
-            <h2 className="text-xs font-bold tracking-wider text-secondary uppercase min-[600px]:col-span-2">Baja</h2>
-            <div>
-              <label className={LABEL} htmlFor="termination-type">Tipo de baja</label>
-              <select id="termination-type" required className={INPUT} value={type} onChange={(event) => setType(event.target.value as TerminationType)}>
+            <h2 className="text-overline text-secondary uppercase min-[600px]:col-span-2">Baja</h2>
+            <Field
+              label="Tipo de baja"
+              id="termination-type"
+              required
+              hint={type === 'despido' ? 'Un despido necesita primero la aprobación de Dirección.' : undefined}
+            >
+              <Select value={type} onChange={(event) => setType(event.target.value as TerminationType)}>
                 <option value="">Elige el tipo</option>
                 {(Object.keys(TYPE_LABELS) as TerminationType[]).map((value) => (
                   <option key={value} value={value}>{TYPE_LABELS[value]}</option>
                 ))}
-              </select>
-              {type === 'despido' && <p className="mt-1 text-xs text-muted">Un despido necesita primero la aprobación de Dirección.</p>}
-            </div>
-            <div>
-              <label className={LABEL} htmlFor="termination-date">Fecha propuesta</label>
-              <input
-                id="termination-date"
-                type="date"
-                required
-                min={data.minDate}
-                className={INPUT}
-                value={effectiveDate}
-                onChange={(event) => setEffectiveDate(event.target.value)}
-              />
-              <p className="mt-1 text-xs text-muted">
-                Al menos 3 días laborables después de hoy: desde el {formatDate(data.minDate)}.
-              </p>
-            </div>
-            <div className="min-[600px]:col-span-2">
-              <label className={LABEL} htmlFor="termination-reason">Motivo</label>
-              <textarea
-                id="termination-reason"
-                required
+              </Select>
+            </Field>
+            <Field
+              label="Fecha propuesta"
+              id="termination-date"
+              required
+              hint={<>Al menos 3 días laborables después de hoy: desde el {formatDate(data.minDate)}.</>}
+            >
+              <DatePicker min={data.minDate} value={effectiveDate} onChange={setEffectiveDate} />
+            </Field>
+            <Field label="Motivo" id="termination-reason" required className="min-[600px]:col-span-2">
+              <Textarea
                 maxLength={1000}
-                rows={3}
-                className={`${INPUT} h-auto py-2`}
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
               />
-            </div>
+            </Field>
           </section>
 
           <section className={`${CARD} p-4`}>
-            <h2 className="text-xs font-bold tracking-wider text-secondary uppercase">Encuesta de salida</h2>
+            <h2 className="text-overline text-secondary uppercase">Encuesta de salida</h2>
             <p className="mt-1 text-xs text-muted">Califica cada criterio del 1 (muy bajo) al 5 (excelente). Los 5 son obligatorios.</p>
             <div className="mt-3 flex flex-col divide-y divide-border">
               {SURVEY_CRITERIA.map((criterion) => (
@@ -183,8 +179,8 @@ export default function NewPage() {
                       return (
                         <label
                           key={value}
-                          className={`flex size-9 cursor-pointer items-center justify-center rounded-lg border text-sm font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
-                            selected ? 'border-brand-blue bg-brand-blue text-white' : 'border-border hover:bg-accent-soft'
+                          className={`flex size-9 cursor-pointer items-center justify-center rounded-control border text-sm font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
+                            selected ? 'border-primary bg-primary text-white' : 'border-border hover:bg-accent-soft'
                           }`}
                         >
                           <input
@@ -207,16 +203,16 @@ export default function NewPage() {
 
           <p className="text-xs text-muted">Los documentos de soporte (carta de renuncia, evaluación…) se podrán adjuntar más adelante.</p>
 
-          {error && <p role="alert" className={ERROR_BOX}>{error}</p>}
+          {error && <Alert tone="danger">{error}</Alert>}
 
           <div className="flex justify-end gap-2">
-            <Link to="/bajas/mias" className={`${BUTTON_SECONDARY} flex items-center`}>Cancelar</Link>
-            <button type="submit" className={BUTTON_PRIMARY} disabled={saving || !surveyComplete}>
-              {saving ? 'Enviando…' : 'Enviar solicitud'}
-            </button>
+            <Link to="/bajas/mias" className={buttonClasses({ variant: 'secondary' })}>Cancelar</Link>
+            <Button type="submit" loading={saving} disabled={!surveyComplete}>
+              Enviar solicitud
+            </Button>
           </div>
         </form>
       )}
-    </div>
+    </Page>
   )
 }

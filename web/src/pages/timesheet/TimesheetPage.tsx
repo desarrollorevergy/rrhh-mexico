@@ -28,23 +28,10 @@ import {
   syncQueue,
   type SyncReport,
 } from './offline.ts'
+import { CARD, Field, PageHeader, Select } from '../../ui/index.ts'
 
-const CARD = 'rounded-2xl border border-border bg-surface shadow-sm'
-const LABEL = 'mb-1.5 block text-[15px] font-semibold text-text'
 const CLOCK_BUTTON =
-  'h-[52px] w-full cursor-pointer rounded-lg text-lg font-bold text-white shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-gray-300 disabled:shadow-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
-
-function initials(name: string): string {
-  return (
-    name
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part[0])
-      .join('')
-      .toUpperCase() || 'U'
-  )
-}
+  'h-[52px] w-full cursor-pointer rounded-control text-lg font-bold text-white shadow-raised active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-ink disabled:shadow-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
 function messageOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : 'Ha ocurrido un error'
@@ -58,7 +45,7 @@ function unreachable(cause: unknown): 'offline' | 'session' | null {
 }
 
 const STORAGE_ERROR = 'No se pudo guardar el fichaje en este dispositivo. Inténtalo de nuevo cuando tengas conexión.'
-const NOTICE = 'rounded-xl border px-3.5 py-2.5 text-sm font-medium'
+const NOTICE = 'rounded-card border px-3.5 py-2.5 text-sm font-medium'
 
 /** Reloj de pantalla. Es solo informativo: la hora del fichaje la pone el servidor. */
 function useNow(): Date {
@@ -73,11 +60,11 @@ function useNow(): Date {
 function Clock() {
   const now = useNow()
   return (
-    <section className={`${CARD} px-4 pt-6 pb-5 text-center`} aria-label="Fecha y hora">
-      <p className="text-xl font-light text-text first-letter:uppercase">
+    <section className={`${CARD} px-4 py-4 text-center`} aria-label="Fecha y hora">
+      <p className="text-base text-secondary first-letter:uppercase">
         {now.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })}
       </p>
-      <p className="mt-1 text-[3.4rem] leading-none font-bold text-text tabular-nums">
+      <p className="mt-1 text-display leading-none font-bold text-text tabular-nums">
         {now.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}
       </p>
     </section>
@@ -216,8 +203,8 @@ export default function TimesheetPage() {
 
   if (loadError) {
     return (
-      <div className="mx-auto max-w-md px-4 py-10 text-center">
-        <p role="alert" className="rounded-lg bg-red-100 px-3 py-3 text-sm font-medium text-red-800">
+      <div className="mx-auto max-w-dialog px-4 py-10 text-center">
+        <p role="alert" className="rounded-control bg-danger-soft px-3 py-3 text-sm font-medium text-danger-ink">
           {loadError}
         </p>
       </div>
@@ -245,42 +232,34 @@ export default function TimesheetPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-md flex-col gap-3 px-3 py-4">
-      <section className={`${CARD} flex items-center gap-3 px-3.5 py-2.5`} aria-label="Usuario">
-        <span className="bg-brand-gradient flex size-12 shrink-0 items-center justify-center rounded-full font-bold text-white">
-          {initials(user.name)}
-        </span>
-        <div className="min-w-0">
-          <p className="truncate font-semibold text-text">{user.name}</p>
-          <p className="truncate text-sm text-muted">{user.email}</p>
-        </div>
-      </section>
-
+    <div className="mx-auto flex max-w-dialog flex-col gap-3 px-3 py-4">
+      <PageHeader eyebrow="PARTE DE HORAS" title="Fichar" />
+      {/* Quién ficha ya lo dice la cabecera (avatar y menú de la cuenta): aquí solo el reloj y el registro. */}
       {rejectedWeeks[0] && (
         <Link
           to={`/parte-horas/semana?semana=${rejectedWeeks[0]}`}
           role="alert"
-          className="rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-800"
+          className="rounded-card border border-danger-line bg-danger-subtle px-3.5 py-2.5 text-sm font-semibold text-danger-ink"
         >
           Tienes días rechazados por corregir ›
         </Link>
       )}
 
       {link === 'offline' && (
-        <p role="status" className={`${NOTICE} flex items-center gap-2 border-amber-300 bg-amber-50 text-amber-900`}>
+        <p role="status" className={`${NOTICE} flex items-center gap-2 border-warning-line bg-warning-subtle text-warning-ink`}>
           <CloudOff size={16} aria-hidden="true" className="shrink-0" />
           Sin conexión. El fichaje se guarda en este dispositivo y se sube al recuperar la red.
         </p>
       )}
 
       {link === 'session' && (
-        <div role="alert" className={`${NOTICE} border-amber-300 bg-amber-50 text-amber-900`}>
+        <div role="alert" className={`${NOTICE} border-warning-line bg-warning-subtle text-warning-ink`}>
           <p>Tu sesión ha caducado. Vuelve a entrar para subir tus fichajes; mientras tanto se guardan en este dispositivo.</p>
           <button
             type="button"
             // Recargar la página completa hace que App Service pida iniciar sesión de nuevo.
             onClick={() => window.location.reload()}
-            className="mt-2 h-9 cursor-pointer rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white"
+            className="mt-2 h-9 cursor-pointer rounded-control bg-primary px-4 text-sm font-semibold text-on-primary"
           >
             Volver a entrar
           </button>
@@ -296,7 +275,7 @@ export default function TimesheetPage() {
             type="button"
             disabled={syncing || saving}
             onClick={() => void syncNow()}
-            className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-accent px-3 text-sm font-semibold text-accent disabled:opacity-60"
+            className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-accent px-3 text-sm font-semibold text-accent disabled:opacity-60"
           >
             <RefreshCw size={14} aria-hidden="true" className={syncing ? 'animate-spin' : ''} />
             {syncing ? 'Subiendo…' : 'Subir ahora'}
@@ -305,7 +284,7 @@ export default function TimesheetPage() {
       )}
 
       {queue.failed.map((record) => (
-        <div key={record.id} role="alert" className={`${NOTICE} border-red-300 bg-red-50 text-red-800`}>
+        <div key={record.id} role="alert" className={`${NOTICE} border-danger-line bg-danger-subtle text-danger-ink`}>
           <p>
             No se pudo subir el fichaje del {new Date(`${record.workDate}T00:00:00`).toLocaleDateString('es-MX')}:{' '}
             {record.error}. Avisa a tu supervisor para que lo registre.
@@ -316,7 +295,7 @@ export default function TimesheetPage() {
               discardRecord(user.email, record.id)
               showLocal()
             }}
-            className="mt-2 h-9 cursor-pointer rounded-lg border border-red-400 px-4 text-sm font-semibold"
+            className="mt-2 h-9 cursor-pointer rounded-control border border-danger-line px-4 text-sm font-semibold"
           >
             Descartar
           </button>
@@ -324,15 +303,15 @@ export default function TimesheetPage() {
       ))}
 
       {conflictNotice && (
-        <div role="alert" className={`${NOTICE} border-amber-300 bg-amber-50 text-amber-900`}>
+        <div role="alert" className={`${NOTICE} border-warning-line bg-warning-subtle text-warning-ink`}>
           <p>
             Ya había un fichaje de ese día en el servidor: se conservó ese y se descartó el guardado en este
-            dispositivo. Revisa «Mi Semana».
+            dispositivo. Revisa «Mi semana».
           </p>
           <button
             type="button"
             onClick={() => setConflictNotice(false)}
-            className="mt-2 h-9 cursor-pointer rounded-lg border border-amber-400 px-4 text-sm font-semibold"
+            className="mt-2 h-9 cursor-pointer rounded-control border border-warning-line px-4 text-sm font-semibold"
           >
             Entendido
           </button>
@@ -343,38 +322,35 @@ export default function TimesheetPage() {
 
       <section className={`${CARD} px-4 pt-4 pb-5`} aria-labelledby="registro-title">
         <h1 id="registro-title" className="mb-4 text-xl font-semibold text-text">
-          Detalles del Registro
+          Detalles del registro
         </h1>
 
-        <div className="mb-4">
-          <label className={LABEL} htmlFor="ts-project">Analítica / Proyecto:</label>
+        <Field label="Analítica / Proyecto" id="ts-project" className="mb-4">
           {entry ? (
-            <p className="rounded-lg border border-border bg-bg px-3 py-2.5 text-[15px] text-text">
+            <p className="rounded-control border border-border bg-bg px-3 py-2.5 text-base text-text">
               {[entry.projectCode, entry.projectName].filter(Boolean).join(' · ')}
             </p>
           ) : (
             <ProjectPicker id="ts-project" projects={projects} value={projectId} onChange={setProjectId} disabled={locked} />
           )}
-        </div>
+        </Field>
 
-        <div className="mb-4">
-          <label className={LABEL} htmlFor="ts-shift">Tipo de jornada:</label>
-          <select
-            id="ts-shift"
+        <Field label="Tipo de jornada" id="ts-shift" className="mb-4">
+          <Select
+            controlSize="lg"
             disabled={locked}
             value={entry ? entry.shiftType : shiftType}
             onChange={(event) => setShiftType(event.target.value as ShiftType | '')}
-            className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-[15px] text-text disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-accent"
           >
             <option value="">Seleccionar…</option>
             {SHIFT_TYPES.map((type) => (
               <option key={type.id} value={type.id}>{type.label}</option>
             ))}
-          </select>
-        </div>
+          </Select>
+        </Field>
 
         <label className={`mb-4 flex items-center justify-between gap-3 ${locked ? 'opacity-60' : 'cursor-pointer'}`}>
-          <span className="text-[15px] font-semibold text-text">Aplicar Dieta</span>
+          <span className="text-base font-semibold text-text">Aplicar dieta</span>
           <input
             id="ts-per-diem"
             type="checkbox"
@@ -384,14 +360,14 @@ export default function TimesheetPage() {
             onChange={(event) => setPerDiem(event.target.checked)}
             className="peer sr-only"
           />
-          <span className="relative h-7 w-12 rounded-full bg-gray-300 transition-colors peer-checked:bg-brand-green peer-focus-visible:outline-2 peer-focus-visible:outline-accent after:absolute after:top-0.5 after:left-0.5 after:size-6 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5" />
+          <span className="relative h-7 w-12 rounded-full bg-border-strong transition-colors peer-checked:bg-success peer-focus-visible:outline-2 peer-focus-visible:outline-accent after:absolute after:top-0.5 after:left-0.5 after:size-6 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5" />
         </label>
 
         <button
           type="button"
           disabled={saving || state === 'loading' || (approved && !comment)}
           onClick={() => setCommentOpen(true)}
-          className={`mb-5 flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium text-accent disabled:cursor-default disabled:opacity-60 ${
+          className={`flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-control px-3 text-sm font-medium text-accent disabled:cursor-default disabled:opacity-60 ${
             comment ? 'border border-accent bg-accent-soft-strong' : 'border border-dashed border-border bg-bg'
           }`}
         >
@@ -399,7 +375,11 @@ export default function TimesheetPage() {
           {comment ? 'Ver comentario' : 'Comentario'}
         </button>
 
-        <div className="text-center">
+        {/*
+          * Acción del día. En móvil se queda pegada al borde inferior mientras se desplaza el formulario,
+          * así «Fichar entrada / salida» siempre está a la vista sobre la barra del módulo.
+          */}
+        <div className="-mx-4 -mb-5 rounded-b-card bg-surface px-4 pt-3 pb-5 text-center max-lg:sticky max-lg:bottom-0 max-lg:border-t max-lg:border-border">
           {state === 'loading' && <p className="py-3 text-muted">Cargando registro…</p>}
 
           {state === 'pending' && (
@@ -424,12 +404,12 @@ export default function TimesheetPage() {
                       }),
                   )
                 }}
-                className={`${CLOCK_BUTTON} bg-brand-green`}
+                className={`${CLOCK_BUTTON} bg-success hover:bg-success-hover`}
               >
                 {saving ? 'Guardando…' : 'Fichar entrada'}
               </button>
               {(projectId === null || shiftType === '') && (
-                <p className="mt-1.5 text-[13px] text-muted">Selecciona proyecto y tipo de jornada para fichar.</p>
+                <p className="mt-1.5 text-meta text-muted">Selecciona proyecto y tipo de jornada para fichar.</p>
               )}
             </>
           )}
@@ -446,11 +426,11 @@ export default function TimesheetPage() {
                     () => enqueueClockOut(user.email, entry),
                   )
                 }
-                className={`${CLOCK_BUTTON} bg-brand-blue`}
+                className={`${CLOCK_BUTTON} bg-primary hover:bg-primary-hover`}
               >
                 {saving ? 'Guardando…' : 'Fichar salida'}
               </button>
-              <p className="mt-1.5 text-[13px] text-muted">
+              <p className="mt-1.5 text-meta text-muted">
                 Entrada registrada {today?.isYesterday ? 'ayer ' : ''}a las {formatTime(entry.clockIn)}
               </p>
             </>
@@ -461,14 +441,14 @@ export default function TimesheetPage() {
               <p className="text-lg font-semibold text-accent">
                 {today?.isYesterday ? 'Jornada de ayer completada' : 'Jornada completada por hoy'}
               </p>
-              <p className="mt-1.5 text-[13px] text-muted">
+              <p className="mt-1.5 text-meta text-muted">
                 Entrada {formatTime(entry.clockIn)} · Salida {formatTime(entry.clockOut)}
               </p>
             </>
           )}
 
           {entry && offlineLabel(entry) && (
-            <p className="mt-1.5 flex items-center justify-center gap-1 text-[13px] font-medium text-amber-700">
+            <p className="mt-1.5 flex items-center justify-center gap-1 text-meta font-medium text-warning-ink">
               <CloudOff size={13} aria-hidden="true" />
               {offlineLabel(entry)}
               {entry.id === 0 || (entry.clockOutOffline && queue.pending > 0) ? ' · pendiente de subir' : ''}
@@ -476,7 +456,7 @@ export default function TimesheetPage() {
           )}
 
           {actionError && (
-            <p role="alert" className="mt-3 rounded-lg bg-red-100 px-3 py-2 text-sm font-medium text-red-800">
+            <p role="alert" className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-sm font-medium text-danger-ink">
               {actionError}
             </p>
           )}

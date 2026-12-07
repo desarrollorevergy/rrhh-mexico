@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { I18nProvider } from 'react-aria-components'
 import './index.css'
 import App from './App.tsx'
 
@@ -13,6 +14,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && !window.location.pat
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {/* Idioma de los controles de React Aria (fechas, calendario, búsqueda en listas). */}
+    <I18nProvider locale="es-MX">
+      <App />
+    </I18nProvider>
   </StrictMode>,
 )

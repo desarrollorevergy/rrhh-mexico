@@ -1,5 +1,20 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_BOX, INPUT, LABEL, messageOf } from '../admin/ui.ts'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  Alert,
+  Button,
+  type Column,
+  DataTable,
+  Dialog,
+  Field,
+  Input,
+  Page,
+  PageHeader,
+  SearchBox,
+  Select,
+  Textarea,
+  Toolbar,
+} from '../../ui/index.ts'
+import { messageOf } from '../admin/ui.ts'
 import { absencesApi, formatDate, type EmployeeBalance } from './api.ts'
 
 interface AdjustForm {
@@ -50,8 +65,7 @@ export default function BalancesPage() {
   const days = form ? Number(form.days) : 0
   const daysValid = Number.isInteger(days) && days > 0 && days <= 60
 
-  const save = async (event: FormEvent) => {
-    event.preventDefault()
+  const save = async () => {
     if (!form || !daysValid) return
     setSaving(true)
     setFormError(null)
@@ -68,164 +82,153 @@ export default function BalancesPage() {
 
   if (loadError) {
     return (
-      <div className="mx-auto max-w-5xl px-3 py-4">
-        <p className={ERROR_BOX}>{loadError}</p>
-      </div>
+      <Page>
+        <Alert tone="danger">{loadError}</Alert>
+      </Page>
     )
   }
-  if (!rows) return null
+  const missingHireDate = (rows ?? []).filter((row) => !row.hireDate).length
 
-  const missingHireDate = rows.filter((row) => !row.hireDate).length
+  /** Cifra del saldo, o «—» si el empleado aún no tiene saldo (sin fecha de ingreso). */
+  const amount = (row: EmployeeBalance, pick: (balance: NonNullable<EmployeeBalance['balance']>) => number, signed = false) => {
+    if (!row.balance) return <span className="text-faint">—</span>
+    const value = pick(row.balance)
+    return `${signed && value > 0 ? '+' : ''}${value}`
+  }
+
+  const columns: Column<EmployeeBalance>[] = [
+    {
+      key: 'name',
+      header: 'Empleado',
+      sortValue: (row) => row.employeeName,
+      cell: (row) => (
+        <>
+          <div className="font-semibold">{row.employeeName}</div>
+          <div className="text-xs text-muted">
+            {row.employeeNumber}
+            {row.departmentName && ` · ${row.departmentName}`}
+          </div>
+        </>
+      ),
+    },
+    {
+      key: 'hire',
+      header: 'Ingreso',
+      sortValue: (row) => row.hireDate,
+      cell: (row) => (row.hireDate ? formatDate(row.hireDate) : <span className="text-faint">—</span>),
+    },
+    {
+      key: 'year',
+      header: 'Año de servicio',
+      sortValue: (row) => row.balance?.number,
+      cell: (row) =>
+        row.balance ? (
+          <>
+            <div>{row.balance.number}</div>
+            <div className="text-xs text-muted">hasta {formatDate(row.balance.end)}</div>
+          </>
+        ) : (
+          <span className="text-xs text-muted">Sin saldo: falta la fecha de ingreso</span>
+        ),
+    },
+    { key: 'entitlement', header: 'Del año', align: 'right', sortValue: (row) => row.balance?.entitlement, cell: (row) => amount(row, (b) => b.entitlement) },
+    { key: 'adjustment', header: 'Ajuste', align: 'right', sortValue: (row) => row.balance?.adjustment, cell: (row) => amount(row, (b) => b.adjustment, true) },
+    { key: 'used', header: 'Usados', align: 'right', sortValue: (row) => row.balance?.used, cell: (row) => amount(row, (b) => b.used) },
+    { key: 'reserved', header: 'En trámite', align: 'right', sortValue: (row) => row.balance?.reserved, cell: (row) => amount(row, (b) => b.reserved) },
+    {
+      key: 'available',
+      header: 'Disponibles',
+      align: 'right',
+      sortValue: (row) => row.balance?.available,
+      cell: (row) => (row.balance ? <span className="font-bold text-accent">{row.balance.available}</span> : <span className="text-faint">—</span>),
+    },
+    {
+      key: 'actions',
+      header: 'Acciones',
+      headerHidden: true,
+      align: 'right',
+      cell: (row) =>
+        row.balance && (
+          <Button variant="ghost" size="sm" aria-label={`Ajustar saldo de ${row.employeeName}`} onClick={() => openForm(row)}>
+            Ajustar
+          </Button>
+        ),
+    },
+  ]
 
   return (
-    <div className="mx-auto max-w-5xl px-3 py-4 text-text min-[700px]:px-8">
-      <p className="text-[13px] font-bold text-accent">VACACIONES / AUSENTISMOS</p>
-      <h1 className="text-2xl font-bold">Saldos de vacaciones</h1>
-      <p className="mt-0.5 text-sm text-muted">
-        Saldo de cada empleado en su año de servicio en curso (de aniversario a aniversario).
-        {missingHireDate > 0 &&
-          ` ${missingHireDate} empleado(s) no tienen fecha de ingreso: regístrala en «Ficha de Empleado» para que tengan saldo.`}
-      </p>
+    <Page width="table">
+      <PageHeader
+        eyebrow="VACACIONES / AUSENTISMOS"
+        title="Saldos de vacaciones"
+        subtitle="Saldo de cada empleado en su año de servicio en curso (de aniversario a aniversario)."
+      />
+      {missingHireDate > 0 && (
+        <Alert tone="warning">
+          {missingHireDate === 1 ? '1 empleado no tiene' : `${missingHireDate} empleados no tienen`} fecha de ingreso: regístrala en
+          «Ficha de Empleado» para que tengan saldo.
+        </Alert>
+      )}
 
-      <input
-        type="search"
-        aria-label="Buscar empleado"
-        placeholder="Buscar por nombre, número o departamento"
-        className={`${INPUT} mt-3 max-w-md`}
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
+      <Toolbar>
+        <SearchBox label="Buscar empleado" placeholder="Buscar por nombre, número o departamento" value={search} onChange={setSearch} />
+      </Toolbar>
+
+      <DataTable
+        caption="Saldos de vacaciones por empleado"
+        rows={rows ? visible : null}
+        rowKey={(row) => row.employeeId}
+        columns={columns}
+        initialSort={{ key: 'name', direction: 'asc' }}
+        minWidth="min-w-[860px]"
+        empty="Sin empleados con esta búsqueda."
+        countLabel={['empleado', 'empleados']}
       />
 
-      <div className="mt-3 overflow-x-auto rounded-xl border border-border bg-surface">
-        <table className="w-full min-w-[760px] text-left text-sm">
-          <thead className="border-b border-border text-xs text-muted">
-            <tr>
-              <th className="px-3 py-2 font-semibold">Empleado</th>
-              <th className="px-3 py-2 font-semibold">Ingreso</th>
-              <th className="px-3 py-2 font-semibold">Año de servicio</th>
-              <th className="px-3 py-2 text-right font-semibold">Del año</th>
-              <th className="px-3 py-2 text-right font-semibold">Ajuste</th>
-              <th className="px-3 py-2 text-right font-semibold">Usados</th>
-              <th className="px-3 py-2 text-right font-semibold">En trámite</th>
-              <th className="px-3 py-2 text-right font-semibold">Disponibles</th>
-              <th className="px-3 py-2" aria-label="Acciones" />
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((row) => (
-              <tr key={row.employeeId} className="border-b border-border last:border-0">
-                <td className="px-3 py-2">
-                  <div className="font-semibold">{row.employeeName}</div>
-                  <div className="text-xs text-muted">
-                    {row.employeeNumber}
-                    {row.departmentName && ` · ${row.departmentName}`}
-                  </div>
-                </td>
-                <td className="px-3 py-2">{row.hireDate ? formatDate(row.hireDate) : '—'}</td>
-                {row.balance ? (
-                  <>
-                    <td className="px-3 py-2">
-                      <div>{row.balance.number}</div>
-                      <div className="text-xs text-muted">hasta {formatDate(row.balance.end)}</div>
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{row.balance.entitlement}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      {row.balance.adjustment > 0 ? '+' : ''}
-                      {row.balance.adjustment}
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{row.balance.used}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{row.balance.reserved}</td>
-                    <td className="px-3 py-2 text-right font-bold tabular-nums text-accent">{row.balance.available}</td>
-                    <td className="px-3 py-2 text-right">
-                      <button type="button" className="cursor-pointer text-xs font-semibold text-accent hover:underline" onClick={() => openForm(row)}>
-                        Ajustar
-                      </button>
-                    </td>
-                  </>
-                ) : (
-                  <td colSpan={7} className="px-3 py-2 text-muted">
-                    Sin saldo: falta la fecha de ingreso.
-                  </td>
-                )}
-              </tr>
-            ))}
-            {visible.length === 0 && (
-              <tr>
-                <td colSpan={9} className="px-3 py-6 text-center text-muted">
-                  Sin empleados.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
       {form && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4">
-          <form
-            onSubmit={(event) => void save(event)}
-            aria-label="Ajustar saldo"
-            className="mt-10 w-full max-w-md rounded-2xl border border-border bg-surface p-5 text-text shadow-xl"
-          >
-            <h2 className="text-lg font-bold">Ajustar saldo</h2>
-            <p className="mt-1 text-sm text-muted">
-              {form.employee.employeeName}: {form.employee.balance?.available} día(s) disponibles en su año de servicio{' '}
-              {form.employee.balance?.number}. El ajuste solo afecta a ese año.
-            </p>
+        <Dialog
+          title="Ajustar saldo"
+          description={`${form.employee.employeeName}: ${form.employee.balance?.available} día(s) disponibles en su año de servicio ${form.employee.balance?.number}. El ajuste solo afecta a ese año.`}
+          confirmLabel="Guardar ajuste"
+          busy={saving}
+          confirmDisabled={!daysValid || !form.reason.trim()}
+          error={formError}
+          onConfirm={() => void save()}
+          onClose={() => setForm(null)}
+        >
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Ajuste">
+              <Select value={form.direction} onChange={(event) => setForm({ ...form, direction: event.target.value as AdjustForm['direction'] })}>
+                <option value="add">Sumar días</option>
+                <option value="remove">Quitar días</option>
+              </Select>
+            </Field>
+            <Field label="Días" required error={form.days !== '' && !daysValid ? 'Entre 1 y 60 días.' : null}>
+              <Input type="number" min={1} max={60} step={1} value={form.days} onChange={(event) => setForm({ ...form, days: event.target.value })} />
+            </Field>
+          </div>
+          <Field label="Motivo" required hint="Queda en el historial del empleado.">
+            <Textarea maxLength={1000} rows={2} value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} />
+          </Field>
 
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <div>
-                <label className={LABEL} htmlFor="adj-direction">Ajuste</label>
-                <select
-                  id="adj-direction"
-                  className={INPUT}
-                  value={form.direction}
-                  onChange={(event) => setForm({ ...form, direction: event.target.value as AdjustForm['direction'] })}
-                >
-                  <option value="add">Sumar días</option>
-                  <option value="remove">Quitar días</option>
-                </select>
-              </div>
-              <div>
-                <label className={LABEL} htmlFor="adj-days">Días</label>
-                <input id="adj-days" type="number" required min={1} max={60} step={1} className={INPUT} value={form.days} onChange={(event) => setForm({ ...form, days: event.target.value })} />
-              </div>
-              <div className="col-span-2">
-                <label className={LABEL} htmlFor="adj-reason">Motivo</label>
-                <textarea id="adj-reason" required maxLength={1000} rows={2} className={`${INPUT} h-auto py-2`} value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} />
-              </div>
+          {form.employee.adjustments.length > 0 && (
+            <div>
+              <h3 className="text-xs font-semibold text-secondary">Ajustes anteriores de este año</h3>
+              <ul className="mt-1 flex flex-col gap-1 text-xs text-muted">
+                {form.employee.adjustments.map((item, index) => (
+                  <li key={index}>
+                    <strong className="text-text">
+                      {item.days > 0 ? '+' : ''}
+                      {item.days}
+                    </strong>{' '}
+                    · {item.reason} · {item.byName}, {new Date(item.at).toLocaleDateString('es-MX')}
+                  </li>
+                ))}
+              </ul>
             </div>
-
-            {form.employee.adjustments.length > 0 && (
-              <div className="mt-4">
-                <h3 className="text-xs font-semibold text-secondary">Ajustes anteriores de este año</h3>
-                <ul className="mt-1 flex flex-col gap-1 text-xs text-muted">
-                  {form.employee.adjustments.map((item, index) => (
-                    <li key={index}>
-                      <strong className="text-text">
-                        {item.days > 0 ? '+' : ''}
-                        {item.days}
-                      </strong>{' '}
-                      · {item.reason} · {item.byName}, {new Date(item.at).toLocaleDateString('es-MX')}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {formError && <p role="alert" className={`${ERROR_BOX} mt-3`}>{formError}</p>}
-
-            <div className="mt-5 flex justify-end gap-2">
-              <button type="button" className={BUTTON_SECONDARY} onClick={() => setForm(null)} disabled={saving}>
-                Cerrar
-              </button>
-              <button type="submit" className={BUTTON_PRIMARY} disabled={saving || !daysValid || !form.reason.trim()}>
-                {saving ? 'Guardando…' : 'Guardar ajuste'}
-              </button>
-            </div>
-          </form>
-        </div>
+          )}
+        </Dialog>
       )}
-    </div>
+    </Page>
   )
 }

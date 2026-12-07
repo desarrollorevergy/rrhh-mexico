@@ -1,4 +1,5 @@
 import { apiDownload, apiGet, apiPost, apiPut } from '../../api/client.ts'
+import type { Tone } from '../../ui/index.ts'
 
 export type ShiftType = 'activa' | 'inactiva'
 
@@ -31,6 +32,20 @@ export interface TimeEntry {
   /** Fichado sin conexión: la hora la puso el dispositivo, no el servidor. */
   clockInOffline: boolean
   clockOutOffline: boolean
+}
+
+/** Hora local hasta la que la jornada de ayer sigue siendo la activa (regla de medianoche, igual que el servidor). */
+export const CUTOFF_HOUR = 8
+
+/**
+ * Una jornada sin salida sigue «en curso» hasta las 08:00 del día siguiente; después quedó sin
+ * salida (fichaje olvidado, lo corrige el supervisor).
+ */
+export function isShiftInProgress(workDate: string, now: Date = new Date()): boolean {
+  const limit = new Date(`${workDate}T00:00:00`)
+  limit.setDate(limit.getDate() + 1)
+  limit.setHours(CUTOFF_HOUR)
+  return now < limit
 }
 
 /** Marca de una jornada fichada (en todo o en parte) sin conexión; null si no lo fue. */
@@ -87,10 +102,10 @@ export const STATUS_LABELS: Record<EntryStatus, string> = {
   rejected: 'Rechazado',
 }
 
-export const STATUS_STYLES: Record<EntryStatus, string> = {
-  pending: 'bg-amber-100 text-amber-800',
-  approved: 'bg-green-100 text-green-800',
-  rejected: 'bg-red-100 text-red-800',
+export const STATUS_TONES: Record<EntryStatus, Tone> = {
+  pending: 'warning',
+  approved: 'success',
+  rejected: 'danger',
 }
 
 /** Minutos como «h:mm» (510 → «8:30»). */

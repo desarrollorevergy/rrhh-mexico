@@ -1,6 +1,9 @@
 import { Search } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { INPUT } from '../admin/ui.ts'
+import { controlClasses } from './classes.ts'
+import { cx } from './cx.ts'
+
+const INPUT = cx(controlClasses(), 'h-10')
 
 // Barra de filtros común de las listas: búsqueda a la izquierda y filtros o acciones a la derecha.
 
@@ -26,7 +29,7 @@ export function SearchBox({
         type="search"
         aria-label={label}
         placeholder={placeholder}
-        className={`${INPUT} pl-9`}
+        className={cx(INPUT, 'pl-9')}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
@@ -34,23 +37,24 @@ export function SearchBox({
   )
 }
 
-/** Desplegable de filtro con ancho fijo (INPUT trae `w-full`, por eso el ancho va en el contenedor). */
+/**
+ * Desplegable de filtro. En móvil ocupa todo el ancho; desde 640 px se ajusta a su opción más
+ * larga (nunca corta el texto) con un mínimo para que la barra no baile al cambiar de filtro.
+ */
 export function FilterSelect<T extends string>({
   value,
   onChange,
   options,
   label,
-  width = 'sm:w-56',
 }: {
   value: T
   onChange: (value: T) => void
   options: { value: T; label: string }[]
   label: string
-  width?: string
 }) {
   return (
-    <div className={width}>
-      <select aria-label={label} className={INPUT} value={value} onChange={(event) => onChange(event.target.value as T)}>
+    <div className="sm:shrink-0">
+      <select aria-label={label} className={cx(INPUT, 'sm:w-auto sm:min-w-48')} value={value} onChange={(event) => onChange(event.target.value as T)}>
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
@@ -65,9 +69,7 @@ export function FilterSelect<T extends string>({
 export function PendingPill({ count, label, empty }: { count: number; label: string; empty: string }) {
   return (
     <div
-      className={`rounded-xl px-4 py-2 text-sm font-semibold ${
-        count === 0 ? 'bg-accent-soft text-muted' : 'bg-amber-100 text-amber-800'
-      }`}
+      className={cx('rounded-card px-4 py-2 text-sm font-semibold', count === 0 ? 'bg-accent-soft text-muted' : 'bg-warning-soft text-warning-ink')}
     >
       {count === 0 ? empty : `${count} ${label}`}
     </div>

@@ -1,10 +1,30 @@
 import { Plus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BUTTON_PRIMARY, ERROR_BOX, messageOf } from '../admin/ui.ts'
-import { FilterSelect, ResultCount, SearchBox, Toolbar } from '../shared/toolbar.tsx'
-import { formatDate, terminationsApi, TYPE_LABELS, type Termination } from './api.ts'
-import { CARD, ListRow, PAGE, PageTitle, ProgressSteps, StageBadge } from './parts.tsx'
+import { messageOf } from '../admin/ui.ts'
+import {
+  formatDate,
+  STAGE_LABELS,
+  STAGE_TONES,
+  type Termination,
+  terminationsApi,
+  TYPE_LABELS,
+} from './api.ts'
+import { ListRow } from './parts.tsx'
+import {
+  Alert,
+  Badge,
+  buttonClasses,
+  EmptyState,
+  FilterSelect,
+  ListSkeleton,
+  Page,
+  PageHeader,
+  ProgressSteps,
+  ResultCount,
+  SearchBox,
+  Toolbar,
+} from '../../ui/index.ts'
 
 type Group = 'open' | 'processed' | 'closed' | 'all'
 
@@ -47,14 +67,20 @@ export default function MinePage() {
   }, [items, group, search])
 
   return (
-    <div className={PAGE}>
-      <PageTitle title="Mis solicitudes" subtitle="Seguimiento de las bajas que has solicitado.">
-        <Link to="/bajas/nueva" className={`${BUTTON_PRIMARY} flex items-center gap-1.5`}>
-          <Plus size={16} aria-hidden="true" /> Nueva solicitud
-        </Link>
-      </PageTitle>
+    <Page>
+      <PageHeader
+        eyebrow="SOLICITUDES DE BAJA"
+        title="Mis solicitudes"
+        subtitle="Seguimiento de las bajas que has solicitado."
+        actions={
+          <Link to="/bajas/nueva" className={buttonClasses()}>
+            <Plus size={16} aria-hidden="true" /> Nueva solicitud
+          </Link>
+        }
+      />
 
-      {error && <p role="alert" className={ERROR_BOX}>{error}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
+      {!items && !error && <ListSkeleton />}
 
       {items && (
         <>
@@ -63,7 +89,6 @@ export default function MinePage() {
             {/* Cada opción lleva su número: hace de resumen del panel. */}
             <FilterSelect
               label="Filtrar solicitudes"
-              width="sm:w-64"
               value={group}
               onChange={setGroup}
               options={GROUPS.map((item) => ({ value: item.id, label: `${item.label} (${items.filter(item.test).length})` }))}
@@ -73,9 +98,9 @@ export default function MinePage() {
           <ResultCount count={visible.length} singular="solicitud" plural="solicitudes" />
 
           {visible.length === 0 && (
-            <p className={`${CARD} p-6 text-center text-sm text-muted`}>
+            <EmptyState>
               {items.length === 0 ? 'Aún no has solicitado ninguna baja.' : 'No hay solicitudes en este grupo.'}
-            </p>
+            </EmptyState>
           )}
 
           {visible.map((item) => (
@@ -84,13 +109,13 @@ export default function MinePage() {
               id={item.id}
               title={item.employeeName}
               subtitle={`${TYPE_LABELS[item.type]} · fecha propuesta ${formatDate(item.effectiveDate)} · ${item.employeeNumber}`}
-              right={<StageBadge stage={item.stage} />}
+              right={<Badge tone={STAGE_TONES[item.stage]}>{STAGE_LABELS[item.stage]}</Badge>}
             >
               <ProgressSteps progress={item.progress} />
             </ListRow>
           ))}
         </>
       )}
-    </div>
+    </Page>
   )
 }

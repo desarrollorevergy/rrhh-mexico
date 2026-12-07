@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { EmployeeFileView } from './EmployeeFilePage.tsx'
 import { employeesApi, type EmployeeFile } from './employees.ts'
-import { ERROR_BOX, messageOf } from './ui.ts'
+import { messageOf } from './ui.ts'
+import { Alert, DetailSkeleton } from '../../ui/index.ts'
 
 // «Mi ficha»: el expediente propio, completo y en solo lectura. Lo corrige RRHH.
 export function MyFileTab() {
@@ -23,8 +24,8 @@ export function MyFileTab() {
     }
   }, [])
 
-  if (error) return <p className={ERROR_BOX}>{error}</p>
-  if (!employee) return null
+  if (error) return <Alert tone="danger">{error}</Alert>
+  if (!employee) return <DetailSkeleton />
 
   return (
     <>

@@ -1,4 +1,5 @@
 import { apiGet, apiPost } from '../../api/client.ts'
+import type { Tone } from '../../ui/index.ts'
 
 export type AbsenceType = 'vacation' | 'sick_leave'
 
@@ -105,12 +106,12 @@ export const STATUS_LABELS: Record<AbsenceStatus, string> = {
   cancelled: 'Cancelada',
 }
 
-export const STATUS_STYLES: Record<AbsenceStatus, string> = {
-  pending_supervisor: 'bg-amber-100 text-amber-800',
-  pending_hr: 'bg-amber-100 text-amber-800',
-  approved: 'bg-green-100 text-green-800',
-  rejected: 'bg-red-100 text-red-800',
-  cancelled: 'bg-gray-200 text-gray-700',
+export const STATUS_TONES: Record<AbsenceStatus, Tone> = {
+  pending_supervisor: 'warning',
+  pending_hr: 'warning',
+  approved: 'success',
+  rejected: 'danger',
+  cancelled: 'neutral',
 }
 
 /** «23 nov 2026» a partir de AAAA-MM-DD, sin depender de la zona horaria. */

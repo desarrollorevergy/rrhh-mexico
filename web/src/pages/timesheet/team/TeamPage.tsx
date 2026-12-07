@@ -3,7 +3,7 @@ import {
   addDaysKey,
   formatMinutes,
   STATUS_LABELS,
-  STATUS_STYLES,
+  STATUS_TONES,
   teamApi,
   weekLabel,
   weekStartKey,
@@ -12,9 +12,19 @@ import {
   type TeamWeekSummary,
 } from '../api.ts'
 import { TeamWeekDetail } from './TeamWeekDetail.tsx'
+import {
+  Alert,
+  Badge,
+  Button,
+  type Column,
+  DataTable,
+  FilterSelect,
+  Page,
+  PageHeader,
+  SearchBox,
+  Toolbar,
+} from '../../../ui/index.ts'
 
-const SELECT =
-  'h-10 rounded-lg border border-border bg-surface px-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent'
 const ALL = 'all'
 
 function messageOf(cause: unknown): string {
@@ -101,49 +111,95 @@ export default function TeamPage() {
     )
   }
 
-  return (
-    <div className="mx-auto max-w-6xl px-3 py-4 text-text min-[700px]:px-6">
-      <p className="text-[13px] font-bold text-accent">SUPERVISIÓN</p>
-      <h1 className="text-2xl font-bold">Consolidado semanal</h1>
-      <p className="text-sm text-muted">
-        {pendingCount} {pendingCount === 1 ? 'semana pendiente' : 'semanas pendientes'}
-        {correctedCount > 0 && ` · ${correctedCount} corregida(s) por el colaborador`}
-      </p>
-
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Buscar por empleado, departamento o analítica"
-          aria-label="Buscar"
-          className={`${SELECT} min-w-52 flex-1 px-3 placeholder:text-faint`}
-        />
-        <select id="team-period" aria-label="Período" className={SELECT} value={period} onChange={(event) => setPeriod(event.target.value)}>
-          <option value={ALL}>Todas las semanas</option>
-          {periods.map((weekStart) => (
-            <option key={weekStart} value={weekStart}>
-              {weekLabel(weekStart)}
-              {weekStart === currentWeek ? ' (actual)' : ''}
-            </option>
-          ))}
-        </select>
-        <select
-          id="team-status"
-          aria-label="Estado"
-          className={SELECT}
-          value={status}
-          onChange={(event) => setStatus(event.target.value as EntryStatus | typeof ALL)}
-        >
-          <option value={ALL}>Todos los estados</option>
-          <option value="pending">Pendientes</option>
-          <option value="approved">Aprobados</option>
-          <option value="rejected">Rechazados</option>
-        </select>
-        {filtered && (
+  const columns: Column<TeamWeekSummary>[] = [
+    ...(showPeriod
+      ? [{ key: 'period', header: 'Período', sortValue: (row: TeamWeekSummary) => row.weekStart, className: 'whitespace-nowrap text-muted', cell: (row: TeamWeekSummary) => weekLabel(row.weekStart) }]
+      : []),
+    {
+      key: 'employee',
+      header: 'Empleado',
+      sortValue: (row) => row.employeeName,
+      cell: (row) => (
+        <>
           <button
             type="button"
-            className="h-10 cursor-pointer px-2 text-sm font-semibold text-accent hover:underline"
+            disabled={opening}
+            onClick={() => void open(row)}
+            className="cursor-pointer text-left font-semibold text-text hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+            aria-label={`Revisar la semana de ${row.employeeName}`}
+          >
+            {row.employeeName}
+          </button>
+          {/* Con un estado filtrado no hay columna Estado: lo que la distingue es si fue corregida. */}
+          {status !== ALL && row.corrected && (
+            <Badge tone={STATUS_TONES[row.status]} className="ml-2">
+              Corregida
+            </Badge>
+          )}
+          {row.departmentName && <div className="text-xs text-muted">{row.departmentName}</div>}
+        </>
+      ),
+    },
+    { key: 'projects', header: 'Analítica', hideBelow: 'lg', cell: (row) => <span className="text-muted">{row.projects.join(', ')}</span> },
+    { key: 'normal', header: 'H. Normal', align: 'right', sortValue: (row) => row.totals.normal, cell: (row) => formatMinutes(row.totals.normal) },
+    { key: 'extra', header: 'H. Extra', align: 'right', sortValue: (row) => row.totals.extra, cell: (row) => formatMinutes(row.totals.extra) },
+    { key: 'sunday', header: 'H. Domingo', align: 'right', sortValue: (row) => row.totals.sunday, cell: (row) => formatMinutes(row.totals.sunday) },
+    { key: 'holiday', header: 'Festivo', align: 'right', sortValue: (row) => row.totals.holiday, cell: (row) => formatMinutes(row.totals.holiday) },
+    { key: 'perDiems', header: 'Dietas', align: 'center', sortValue: (row) => row.totals.perDiems, cell: (row) => <span className="tabular-nums">{row.totals.perDiems}</span> },
+    // Con un estado elegido en el filtro, la columna diría lo mismo en todas las filas.
+    ...(status === ALL
+      ? [
+          {
+            key: 'status',
+            header: 'Estado',
+            align: 'center',
+            sortValue: (row) => (row.corrected ? 'Corregida' : STATUS_LABELS[row.status]),
+            cell: (row) => <Badge tone={STATUS_TONES[row.status]}>{row.corrected ? 'Corregida' : STATUS_LABELS[row.status]}</Badge>,
+          } satisfies Column<TeamWeekSummary>,
+        ]
+      : []),
+    {
+      key: 'total',
+      header: 'Total',
+      align: 'right',
+      sortValue: (row) => row.totals.total,
+      cell: (row) => <span className="font-semibold">{formatMinutes(row.totals.total)}</span>,
+    },
+  ]
+
+  return (
+    <Page width="table">
+      <PageHeader
+        eyebrow="PARTE DE HORAS"
+        title="Consolidado semanal"
+        subtitle={`${pendingCount} ${pendingCount === 1 ? 'semana pendiente' : 'semanas pendientes'}${correctedCount > 0 ? ` · ${correctedCount} corregida(s) por el colaborador` : ''}`}
+      />
+
+      <Toolbar>
+        <SearchBox label="Buscar" placeholder="Buscar por empleado, departamento o analítica" value={search} onChange={setSearch} />
+        <FilterSelect
+          label="Período"
+          value={period}
+          onChange={setPeriod}
+          options={[
+            { value: ALL, label: 'Todas las semanas' },
+            ...periods.map((weekStart) => ({ value: weekStart, label: `${weekLabel(weekStart)}${weekStart === currentWeek ? ' (actual)' : ''}` })),
+          ]}
+        />
+        <FilterSelect
+          label="Estado"
+          value={status}
+          onChange={setStatus}
+          options={[
+            { value: ALL, label: 'Todos los estados' },
+            { value: 'pending', label: 'Pendientes' },
+            { value: 'approved', label: 'Aprobados' },
+            { value: 'rejected', label: 'Rechazados' },
+          ]}
+        />
+        {filtered && (
+          <Button
+            variant="ghost"
             onClick={() => {
               setSearch('')
               setPeriod(lastClosedWeek)
@@ -151,80 +207,23 @@ export default function TeamPage() {
             }}
           >
             Restablecer filtros
-          </button>
+          </Button>
         )}
-      </div>
+      </Toolbar>
 
-      {error && (
-        <p role="alert" className="mt-3 rounded-lg bg-red-100 px-3 py-2 text-sm font-medium text-red-800">
-          {error}
-        </p>
-      )}
+      {error && <Alert tone="danger">{error}</Alert>}
 
-      <div className="mt-3 overflow-x-auto rounded-xl border border-border bg-surface">
-        <table className="w-full min-w-[860px] text-left text-sm">
-          <thead className="border-b border-border text-xs text-muted">
-            <tr>
-              {showPeriod && <th className="px-3 py-2 font-semibold">Período</th>}
-              <th className="px-3 py-2 font-semibold">Empleado</th>
-              <th className="px-3 py-2 font-semibold">Analítica</th>
-              <th className="px-3 py-2 text-right font-semibold">H. Normal</th>
-              <th className="px-3 py-2 text-right font-semibold">H. Extra</th>
-              <th className="px-3 py-2 text-right font-semibold">H. Domingo</th>
-              <th className="px-3 py-2 text-right font-semibold">Festivo</th>
-              <th className="px-3 py-2 text-center font-semibold">Dietas</th>
-              <th className="px-3 py-2 text-center font-semibold">Estado</th>
-              <th className="px-3 py-2 text-right font-semibold">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((row) => (
-              <tr
-                key={`${row.employeeId}:${row.weekStart}`}
-                className="cursor-pointer border-b border-border last:border-0 hover:bg-accent-soft"
-                onClick={() => void open(row)}
-              >
-                {showPeriod && <td className="px-3 py-2 whitespace-nowrap text-muted">{weekLabel(row.weekStart)}</td>}
-                <td className="px-3 py-2">
-                  <button
-                    type="button"
-                    disabled={opening}
-                    className="cursor-pointer text-left font-semibold text-text hover:underline focus-visible:outline-2 focus-visible:outline-accent"
-                    aria-label={`Revisar la semana de ${row.employeeName}`}
-                  >
-                    {row.employeeName}
-                  </button>
-                  {row.departmentName && <div className="text-xs text-muted">{row.departmentName}</div>}
-                </td>
-                <td className="px-3 py-2 text-muted">{row.projects.join(', ')}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{formatMinutes(row.totals.normal)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{formatMinutes(row.totals.extra)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{formatMinutes(row.totals.sunday)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{formatMinutes(row.totals.holiday)}</td>
-                <td className="px-3 py-2 text-center tabular-nums">{row.totals.perDiems}</td>
-                <td className="px-3 py-2 text-center">
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_STYLES[row.status]}`}>
-                    {row.corrected ? 'Corregida' : STATUS_LABELS[row.status]}
-                  </span>
-                </td>
-                <td className="px-3 py-2 text-right font-semibold tabular-nums">{formatMinutes(row.totals.total)}</td>
-              </tr>
-            ))}
-            {rows !== null && visible.length === 0 && (
-              <tr>
-                <td colSpan={showPeriod ? 10 : 9} className="px-3 py-6 text-center text-muted">
-                  No hay semanas para los filtros seleccionados.
-                </td>
-              </tr>
-            )}
-            {rows === null && !error && (
-              <tr>
-                <td colSpan={9} className="px-3 py-6 text-center text-muted">Cargando…</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+      <DataTable
+        caption="Consolidado semanal del equipo"
+        rows={rows === null && !error ? null : visible}
+        rowKey={(row) => `${row.employeeId}:${row.weekStart}`}
+        columns={columns}
+        initialSort={{ key: 'employee', direction: 'asc' }}
+        onRowClick={(row) => void open(row)}
+        minWidth="min-w-[900px]"
+        empty="No hay semanas para los filtros seleccionados."
+        countLabel={['semana', 'semanas']}
+      />
+    </Page>
   )
 }

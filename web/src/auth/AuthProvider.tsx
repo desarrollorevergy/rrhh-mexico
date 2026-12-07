@@ -62,7 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return (
       <div className="flex h-dvh flex-col items-center justify-center gap-4 bg-bg px-6 text-center text-text">
         <h1 className="text-xl font-bold">No se pudo cargar tu sesión</h1>
-        <p className="max-w-sm text-[15px] text-muted">
+        <p className="max-w-sm text-sm text-muted">
           {import.meta.env.DEV
             ? 'Comprueba que la API está arrancada (cd api; npm run dev) y que api/.env tiene DEV_AUTH=true.'
             : 'Puede que tu sesión haya caducado o que no tengas conexión.'}
@@ -71,7 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           type="button"
           // Recargar la página completa hace que App Service pida iniciar sesión de nuevo.
           onClick={() => window.location.reload()}
-          className="h-11 cursor-pointer rounded-lg bg-brand-blue px-5 font-semibold text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="h-11 cursor-pointer rounded-control bg-primary px-5 font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           Volver a entrar
         </button>

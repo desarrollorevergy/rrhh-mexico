@@ -1,15 +1,13 @@
 import { Briefcase, Pencil, Power, RotateCcw, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { BUTTON_SECONDARY } from '../admin/ui.ts'
-import { formatMoment } from '../shared/format.ts'
-import { CARD, Row, Section, TextSection } from '../shared/requests.tsx'
 import type { JobProfileDetail } from './api.ts'
+import { Button, buttonClasses, CARD, DetailRow, DetailSection, formatMoment, TextSection } from '../../ui/index.ts'
 
 export function ProfileStatusBadge({ isActive }: { isActive: boolean }) {
   return (
     <span
       className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-        isActive ? 'bg-green-100 text-green-800' : 'bg-gray-200 text-gray-700'
+        isActive ? 'bg-success-soft text-success-ink' : 'bg-neutral-soft text-neutral-ink'
       }`}
     >
       {isActive ? 'Activo' : 'Inactivo'}
@@ -51,40 +49,40 @@ export function ProfileView({
 
         {canManage && (
           <div className="flex flex-wrap items-center gap-2">
-            <Link to={`/perfiles/${profile.id}/editar`} className={`${BUTTON_SECONDARY} flex items-center gap-1.5`}>
+            <Link to={`/perfiles/${profile.id}/editar`} className={buttonClasses({ variant: 'secondary' })}>
               <Pencil size={16} aria-hidden="true" /> Editar
             </Link>
             {!profile.isActive && onReactivate && (
-              <button type="button" disabled={busy} onClick={onReactivate} className={`${BUTTON_SECONDARY} flex items-center gap-1.5`}>
+              <Button variant="secondary" disabled={busy} onClick={onReactivate}>
                 <RotateCcw size={16} aria-hidden="true" /> Reactivar
-              </button>
+              </Button>
             )}
             {profile.isActive && onDeleteOrDeactivate && (
-              <button type="button" disabled={busy} onClick={onDeleteOrDeactivate} className={`${BUTTON_SECONDARY} flex items-center gap-1.5`}>
+              <Button variant="secondary" disabled={busy} onClick={onDeleteOrDeactivate}>
                 {profile.inUse ? <Power size={16} aria-hidden="true" /> : <Trash2 size={16} aria-hidden="true" />}
                 {profile.inUse ? 'Desactivar' : 'Eliminar'}
-              </button>
+              </Button>
             )}
           </div>
         )}
       </header>
 
       <div className={`${CARD} grid grid-cols-1 gap-x-10 gap-y-7 p-6 min-[800px]:grid-cols-2`}>
-        <Section title="1. Identificación">
-          <Row label="Nombre del puesto" value={profile.title} />
-          <Row label="Departamento" value={profile.departmentName} />
-          <Row label="Área" value={profile.area} />
-          <Row label="Reporta a" value={profile.reportsTo} />
-          <Row label="Nivel jerárquico" value={profile.hierarchyLevel} />
-          {canManage && <Row label="Colaboradores activos" value={profile.employeesCount} />}
-        </Section>
+        <DetailSection title="1. Identificación">
+          <DetailRow label="Nombre del puesto" value={profile.title} />
+          <DetailRow label="Departamento" value={profile.departmentName} />
+          <DetailRow label="Área" value={profile.area} />
+          <DetailRow label="Reporta a" value={profile.reportsTo} />
+          <DetailRow label="Nivel jerárquico" value={profile.hierarchyLevel} />
+          {canManage && <DetailRow label="Colaboradores activos" value={profile.employeesCount} />}
+        </DetailSection>
 
-        <Section title="6. Condiciones de trabajo">
-          <Row label="Horario" value={profile.workSchedule} />
-          <Row label="Ubicación" value={profile.location} />
-          <Row label="Viajes requeridos" value={profile.travelRequired} />
-          <Row label="Actualizado" value={formatMoment(profile.updatedAt)} />
-        </Section>
+        <DetailSection title="6. Condiciones de trabajo">
+          <DetailRow label="Horario" value={profile.workSchedule} />
+          <DetailRow label="Ubicación" value={profile.location} />
+          <DetailRow label="Viajes requeridos" value={profile.travelRequired} />
+          <DetailRow label="Actualizado" value={formatMoment(profile.updatedAt)} />
+        </DetailSection>
 
         <div className="flex flex-col gap-7 min-[800px]:col-span-2">
           <TextSection title="2. Objetivo del puesto" text={profile.objective} />
@@ -92,7 +90,7 @@ export function ProfileView({
         </div>
 
         <div className="flex flex-col gap-6 min-[800px]:col-span-2">
-          <h2 className="border-b border-border pb-2 text-xs font-bold tracking-wider text-secondary uppercase">4. Requisitos</h2>
+          <h2 className="border-b border-border pb-2 text-overline text-secondary uppercase">4. Requisitos</h2>
           <div className="grid grid-cols-1 gap-6 min-[800px]:grid-cols-2">
             <div>
               <p className="text-xs font-semibold text-muted">Escolaridad requerida</p>

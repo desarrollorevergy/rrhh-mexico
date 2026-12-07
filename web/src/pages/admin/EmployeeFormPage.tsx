@@ -1,4 +1,3 @@
-import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -11,10 +10,24 @@ import {
   type EmployeeSummary,
   type Project,
 } from './employees.ts'
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_BOX, INPUT, LABEL, messageOf } from './ui.ts'
+import {
+  Alert,
+  Button,
+  buttonClasses,
+  CARD,
+  ComboBox,
+  DatePicker,
+  Field,
+  Input,
+  Page,
+  PageHeader,
+  PageSkeleton,
+  Select,
+  type ComboBoxOption,
+} from '../../ui/index.ts'
+import { messageOf } from './ui.ts'
 import { profilesApi, type JobProfileSummary } from '../profiles/api.ts'
 
-const CARD = 'rounded-2xl border border-border bg-surface shadow-sm'
 
 /** Campos de texto del formulario: todos viajan como texto y la API los valida y normaliza. */
 const TEXT_FIELDS = [
@@ -53,7 +66,7 @@ function toBody(form: FormState): Record<string, unknown> {
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <section className={`${CARD} p-5 min-[700px]:p-6`}>
-      <h2 className="text-xs font-bold tracking-wider text-secondary uppercase">{title}</h2>
+      <h2 className="text-overline text-secondary uppercase">{title}</h2>
       {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
       <div className="mt-4 grid grid-cols-1 gap-x-4 gap-y-3 min-[600px]:grid-cols-2 min-[1000px]:grid-cols-3">{children}</div>
     </section>
@@ -112,12 +125,12 @@ export default function EmployeeFormPage() {
 
   if (loadError) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-6">
-        <p className={ERROR_BOX}>{loadError}</p>
-      </div>
+      <Page width="page">
+        <Alert tone="danger">{loadError}</Alert>
+      </Page>
     )
   }
-  if (!form) return null
+  if (!form) return <PageSkeleton />
 
   const set = <K extends keyof FormState>(field: K, value: FormState[K]) =>
     setForm((current) => (current ? { ...current, [field]: value } : current))
@@ -128,35 +141,51 @@ export default function EmployeeFormPage() {
     label: string,
     options: { type?: string; required?: boolean; maxLength?: number; wide?: boolean; hint?: string; upper?: boolean; placeholder?: string } = {},
   ) => (
-    <div className={options.wide ? WIDE : undefined}>
-      <label className={LABEL} htmlFor={`emp-${field}`}>
-        {label}
-        {options.required && <span className="text-red-600"> *</span>}
-      </label>
-      <input
-        id={`emp-${field}`}
+    <Field
+      label={label}
+      id={`emp-${field}`}
+      required={options.required}
+      hint={options.hint}
+      className={options.wide ? WIDE : undefined}
+    >
+      <Input
         type={options.type ?? 'text'}
-        required={options.required}
         maxLength={options.maxLength}
         placeholder={options.placeholder}
-        className={`${INPUT} ${options.upper ? 'font-mono uppercase' : ''}`}
+        className={options.upper ? 'font-mono uppercase' : undefined}
         value={form[field]}
         onChange={(event) => set(field, options.upper ? event.target.value.toUpperCase() : event.target.value)}
       />
-      {options.hint && <p className="mt-1 text-xs text-muted">{options.hint}</p>}
-    </div>
+    </Field>
   )
 
   const select = (field: TextField, label: string, empty: string, choices: [value: string, label: string][], wide = false) => (
-    <div className={wide ? WIDE : undefined}>
-      <label className={LABEL} htmlFor={`emp-${field}`}>{label}</label>
-      <select id={`emp-${field}`} className={INPUT} value={form[field]} onChange={(event) => set(field, event.target.value)}>
+    <Field label={label} id={`emp-${field}`} className={wide ? WIDE : undefined}>
+      <Select value={form[field]} onChange={(event) => set(field, event.target.value)}>
         <option value="">{empty}</option>
         {choices.map(([value, text]) => (
           <option key={value} value={value}>{text}</option>
         ))}
-      </select>
-    </div>
+      </Select>
+    </Field>
+  )
+
+  /** Catálogo largo (analítica, supervisor): lista con buscador. Borrar el texto deja el campo vacío. */
+  const combo = (field: TextField, label: string, placeholder: string, choices: ComboBoxOption<string>[], wide = false) => (
+    <Field label={label} id={`emp-${field}`} className={wide ? WIDE : undefined}>
+      <ComboBox
+        value={form[field] || null}
+        options={choices}
+        onChange={(key) => set(field, key ?? '')}
+        placeholder={placeholder}
+      />
+    </Field>
+  )
+
+  const date = (field: TextField, label: string, hint?: string) => (
+    <Field label={label} id={`emp-${field}`} hint={hint}>
+      <DatePicker value={form[field]} onChange={(value) => set(field, value)} />
+    </Field>
   )
 
   const addDepartment = async () => {
@@ -189,23 +218,15 @@ export default function EmployeeFormPage() {
   const indefinite = form.contractType === 'indefinido'
 
   return (
-    <form onSubmit={(event) => void save(event)} className="mx-auto max-w-5xl px-4 py-6 text-text min-[700px]:px-8">
-      <div className="flex items-center gap-3">
-        <Link
-          to={backTo}
-          aria-label="Volver"
-          title="Volver"
-          className="rounded-lg p-2 text-secondary hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <ArrowLeft size={20} />
-        </Link>
-        <div>
-          <h1 className="text-xl font-bold">{id === null ? 'Nuevo empleado' : 'Editar expediente'}</h1>
-          <p className="text-xs text-muted">Solo son obligatorios el número y el nombre; el correo de empresa enlaza su cuenta M365.</p>
-        </div>
-      </div>
+    <form onSubmit={(event) => void save(event)} className="mx-auto flex w-full max-w-page flex-col gap-4 px-4 py-6 text-text min-[700px]:px-8">
+      <PageHeader
+        eyebrow="FICHA DE EMPLEADO"
+        title={id === null ? 'Nuevo empleado' : 'Editar expediente'}
+        subtitle="Solo son obligatorios el número y el nombre; el correo de empresa enlaza su cuenta M365."
+        back={backTo}
+      />
 
-      <div className="mt-4 flex flex-col gap-4">
+      <div className="flex flex-col gap-4">
         <Section title="Datos generales">
           {input('employeeNumber', 'Núm. de empleado', { required: true, maxLength: 20 })}
           {input('fullName', 'Nombre completo', { required: true, maxLength: 200, wide: true })}
@@ -215,24 +236,23 @@ export default function EmployeeFormPage() {
             wide: true,
             hint: 'Con este correo se enlaza su cuenta de Microsoft 365 con la ficha. Puede quedar vacío mientras IT la crea.',
           })}
-          <div>
-            <label className={LABEL} htmlFor="emp-status">Estatus</label>
-            <select id="emp-status" className={INPUT} value={form.isActive ? 'active' : 'inactive'} onChange={(event) => set('isActive', event.target.value === 'active')}>
+          <Field label="Estatus" id="emp-status">
+            <Select value={form.isActive ? 'active' : 'inactive'} onChange={(event) => set('isActive', event.target.value === 'active')}>
               <option value="active">Activo</option>
               <option value="inactive">Baja</option>
-            </select>
-          </div>
+            </Select>
+          </Field>
         </Section>
 
         <Section title="Datos laborales">
-          <div>
-            <label className={LABEL} htmlFor="emp-jobProfileId">Perfil de puesto</label>
-            <select
-              id="emp-jobProfileId"
-              className={INPUT}
-              value={form.jobProfileId}
-              onChange={(event) => {
-                const value = event.target.value
+          <Field label="Perfil de puesto" id="emp-jobProfileId">
+            <ComboBox
+              value={form.jobProfileId || null}
+              options={profiles.map((item) => ({ id: String(item.id), label: item.title, description: item.departmentName }))}
+              placeholder="Sin perfil asignado"
+              emptyText="Ningún perfil coincide con la búsqueda."
+              onChange={(key) => {
+                const value = key ?? ''
                 const chosen = profiles.find((item) => String(item.id) === value)
                 setForm((current) => {
                   if (!current) return current
@@ -244,60 +264,57 @@ export default function EmployeeFormPage() {
                   }
                 })
               }}
-            >
-              <option value="">Sin perfil asignado</option>
-              {profiles.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.title} · {item.departmentName}
-                </option>
-              ))}
-            </select>
-          </div>
+            />
+          </Field>
           {input('jobTitle', 'Puesto de trabajo', { maxLength: 100 })}
-          {select(
+          {combo(
             'projectId',
             'Analítica',
-            'Sin analítica',
-            projects.map((project) => [String(project.id), project.name ? `${project.code} · ${project.name}` : project.code]),
+            'Sin analítica: busca por código o nombre',
+            projects.map((project) => ({ id: String(project.id), label: project.name ? `${project.code} · ${project.name}` : project.code })),
             true,
           )}
           {select('departmentId', 'Departamento', 'Sin departamento', departments.map((item) => [String(item.id), item.name]))}
-          <div>
-            <label className={LABEL} htmlFor="emp-new-department">Añadir departamento</label>
+          <Field
+            label="Añadir departamento"
+            id="emp-new-department"
+            hint="Si no está en la lista, créalo aquí y quedará elegido."
+          >
             <div className="flex gap-2">
-              <input id="emp-new-department" maxLength={100} className={INPUT} value={newDepartment} onChange={(event) => setNewDepartment(event.target.value)} />
-              <button type="button" className={BUTTON_SECONDARY} disabled={!newDepartment.trim()} onClick={() => void addDepartment()}>
+              <Input maxLength={100} value={newDepartment} onChange={(event) => setNewDepartment(event.target.value)} />
+              <Button variant="secondary" disabled={!newDepartment.trim()} onClick={() => void addDepartment()}>
                 Añadir
-              </button>
+              </Button>
             </div>
-          </div>
-          {select(
+          </Field>
+          {combo(
             'supervisorId',
             'Supervisor / Responsable',
-            'Sin supervisor',
-            employees.filter((item) => item.isActive && item.id !== id).map((item) => [String(item.id), item.fullName]),
+            'Sin supervisor: busca por nombre',
+            employees
+              .filter((item) => item.isActive && item.id !== id)
+              .map((item) => ({ id: String(item.id), label: item.fullName, description: item.jobTitle ?? undefined })),
           )}
           {input('workPhone', 'Teléfono empresa', { type: 'tel', maxLength: 30 })}
         </Section>
 
         <Section title="Contrato e IMSS">
           {select('contractType', 'Tipo de contrato', 'Sin especificar', Object.entries(CONTRACT_TYPE_LABELS))}
-          {input('contractStart', 'Inicio de contrato', { type: 'date' })}
-          <div>
-            <label className={LABEL} htmlFor="emp-contractEnd">Fin de contrato</label>
-            <input
-              id="emp-contractEnd"
-              type="date"
-              className={INPUT}
+          {date('contractStart', 'Inicio de contrato')}
+          <Field
+            label="Fin de contrato"
+            id="emp-contractEnd"
+            hint={indefinite ? 'Un contrato indefinido no tiene fecha de fin.' : undefined}
+          >
+            <DatePicker
               disabled={indefinite}
               min={form.contractStart || undefined}
               value={indefinite ? '' : form.contractEnd}
-              onChange={(event) => set('contractEnd', event.target.value)}
+              onChange={(value) => set('contractEnd', value)}
             />
-            {indefinite && <p className="mt-1 text-xs text-muted">Un contrato indefinido no tiene fecha de fin.</p>}
-          </div>
-          {input('hireDate', 'Alta IMSS Revergy', { type: 'date', hint: 'De esta fecha sale la antigüedad para las vacaciones.' })}
-          {input('imssEndDate', 'Baja IMSS', { type: 'date' })}
+          </Field>
+          {date('hireDate', 'Alta IMSS Revergy', 'De esta fecha sale la antigüedad para las vacaciones.')}
+          {date('imssEndDate', 'Baja IMSS')}
         </Section>
 
         <Section title="Identificación" hint="Datos sensibles: solo los ven Recursos Humanos y el propio empleado.">
@@ -332,15 +349,15 @@ export default function EmployeeFormPage() {
         </Section>
       </div>
 
-      {formError && <p role="alert" className={`${ERROR_BOX} mt-4`}>{formError}</p>}
+      {formError && <Alert tone="danger">{formError}</Alert>}
 
-      <div className="sticky bottom-0 mt-4 flex justify-end gap-2 border-t border-border bg-bg py-3">
-        <Link to={backTo} className={`${BUTTON_SECONDARY} flex items-center`}>
+      <div className="sticky bottom-0 flex justify-end gap-2 border-t border-border bg-bg py-3">
+        <Link to={backTo} className={buttonClasses({ variant: 'secondary' })}>
           Cancelar
         </Link>
-        <button type="submit" className={BUTTON_PRIMARY} disabled={saving}>
-          {saving ? 'Guardando…' : id === null ? 'Crear empleado' : 'Guardar cambios'}
-        </button>
+        <Button type="submit" loading={saving}>
+          {id === null ? 'Crear empleado' : 'Guardar cambios'}
+        </Button>
       </div>
     </form>
   )

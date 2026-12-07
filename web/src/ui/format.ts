@@ -1,4 +1,4 @@
-// Formatos de fecha comunes de las solicitudes.
+// Formatos de fecha comunes de la plataforma (listas, detalles y seguimiento).
 
 /** «23 nov 2026» a partir de AAAA-MM-DD, sin depender de la zona horaria. */
 export function formatDate(date: string): string {

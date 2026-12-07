@@ -1,10 +1,11 @@
-import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { usePageLabel } from '../../navigation/pageLabel.ts'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { hasRole, useAuth } from '../../auth/authContext.ts'
-import { ERROR_BOX, messageOf } from '../admin/ui.ts'
+import { messageOf } from '../admin/ui.ts'
 import { profilesApi, type JobProfileDetail, type JobProfileInput } from './api.ts'
 import { ProfileView } from './ProfileView.tsx'
+import { Alert, DetailSkeleton, PageHeader, useConfirm } from '../../ui/index.ts'
 
 function toInput(profile: JobProfileDetail, isActive: boolean): JobProfileInput {
   return {
@@ -30,6 +31,7 @@ function toInput(profile: JobProfileDetail, isActive: boolean): JobProfileInput 
 
 // Detalle de un perfil de puesto: RRHH lo edita, desactiva o elimina; los demás lo ven en solo lectura.
 export default function ProfileDetailPage() {
+  const [confirm, confirmDialog] = useConfirm()
   const id = Number(useParams().id)
   const location = useLocation()
   const navigate = useNavigate()
@@ -59,10 +61,21 @@ export default function ProfileDetailPage() {
 
   const removeOrDeactivate = async () => {
     if (!profile) return
-    const question = profile.inUse
-      ? `Este perfil ya tiene colaboradores o vacantes vinculadas, por lo que se desactivará sin borrar el historial. ¿Desactivar «${profile.title}»?`
-      : `¿Eliminar definitivamente el perfil «${profile.title}»?`
-    if (!window.confirm(question)) return
+    const ok = await confirm(
+      profile.inUse
+        ? {
+            title: `¿Desactivar «${profile.title}»?`,
+            description: 'Tiene colaboradores o vacantes vinculadas: se desactivará sin borrar el historial y dejará de ofrecerse en nuevas vacantes.',
+            confirmLabel: 'Desactivar perfil',
+          }
+        : {
+            title: `¿Eliminar el perfil «${profile.title}»?`,
+            description: 'Se borra definitivamente del catálogo. No se puede deshacer.',
+            confirmLabel: 'Eliminar perfil',
+            tone: 'danger',
+          },
+    )
+    if (!ok) return
 
     setBusy(true)
     setActionError(null)
@@ -93,25 +106,16 @@ export default function ProfileDetailPage() {
     }
   }
 
-  return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6 text-text min-[700px]:px-8">
-      <div className="flex items-center gap-3">
-        <Link
-          to={back}
-          aria-label="Volver"
-          title="Volver"
-          className="rounded-lg p-2 text-secondary hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <ArrowLeft size={20} />
-        </Link>
-        <div>
-          <p className="text-[13px] font-bold text-accent">PERFILES DE PUESTO</p>
-          <h1 className="text-xl font-bold">Ficha descriptiva del puesto</h1>
-        </div>
-      </div>
+  usePageLabel(profile?.title)
 
-      {error && <p className={ERROR_BOX}>{error}</p>}
-      {actionError && <p role="alert" className={ERROR_BOX}>{actionError}</p>}
+  return (
+    <div className="mx-auto flex max-w-wide flex-col gap-4 px-4 py-6 text-text min-[700px]:px-8">
+      {confirmDialog}
+      <PageHeader eyebrow="PERFILES DE PUESTO" title="Ficha descriptiva del puesto" back={back} />
+
+      {error && <Alert tone="danger">{error}</Alert>}
+      {actionError && <Alert tone="danger">{actionError}</Alert>}
+      {!profile && !error && <DetailSkeleton />}
 
       {profile && (
         <ProfileView

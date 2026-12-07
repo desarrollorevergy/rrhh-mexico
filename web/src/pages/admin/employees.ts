@@ -85,10 +85,6 @@ export function formatDate(date: string): string {
 }
 
 /** Iniciales para el avatar mientras no haya fotografía: primera letra de las dos primeras palabras. */
-export function initialsOf(fullName: string): string {
-  const words = fullName.trim().split(/\s+/).filter(Boolean)
-  return ((words[0]?.[0] ?? '') + (words[1]?.[0] ?? '')).toUpperCase() || '?'
-}
 
 /** «MX0011000 · GERENCIA». */
 export function projectLabel(employee: Pick<EmployeeSummary, 'projectCode' | 'projectName'>): string | null {

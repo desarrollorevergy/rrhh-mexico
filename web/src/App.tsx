@@ -4,8 +4,9 @@ import { AuthProvider } from './auth/AuthProvider.tsx'
 import { AppShell } from './layout/AppShell.tsx'
 import { HomePage } from './pages/HomePage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
+import { PageSkeleton } from './ui/index.ts'
 
-// Las pantallas de cada módulo se descargan al entrar en ellas.
+// Las pantallas de cada módulo se descargan al entrar en ellas; mientras, se ve el esqueleto de la página.
 const AbsencesLayout = lazy(() => import('./pages/absences/AbsencesLayout.tsx'))
 const AbsenceReviewPage = lazy(() => import('./pages/absences/ReviewPage.tsx'))
 const AbsenceBalancesPage = lazy(() => import('./pages/absences/BalancesPage.tsx'))
@@ -53,7 +54,7 @@ function AuthenticatedApp() {
           <Route
             path="parte-horas"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <TimesheetLayout />
               </Suspense>
             }
@@ -66,7 +67,7 @@ function AuthenticatedApp() {
           <Route
             path="vacaciones"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <AbsencesLayout />
               </Suspense>
             }
@@ -78,7 +79,7 @@ function AuthenticatedApp() {
           <Route
             path="contratacion"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <HiringLayout />
               </Suspense>
             }
@@ -93,7 +94,7 @@ function AuthenticatedApp() {
           <Route
             path="bajas"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <TerminationsLayout />
               </Suspense>
             }
@@ -108,7 +109,7 @@ function AuthenticatedApp() {
           <Route
             path="empleados"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <AdminPage />
               </Suspense>
             }
@@ -116,7 +117,7 @@ function AuthenticatedApp() {
           <Route
             path="empleados/nuevo"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <EmployeeFormPage />
               </Suspense>
             }
@@ -124,7 +125,7 @@ function AuthenticatedApp() {
           <Route
             path="empleados/:id"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <EmployeeFilePage />
               </Suspense>
             }
@@ -132,7 +133,7 @@ function AuthenticatedApp() {
           <Route
             path="empleados/:id/editar"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <EmployeeFormPage />
               </Suspense>
             }
@@ -140,7 +141,7 @@ function AuthenticatedApp() {
           <Route
             path="perfiles"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <ProfilesPage />
               </Suspense>
             }
@@ -148,7 +149,7 @@ function AuthenticatedApp() {
           <Route
             path="perfiles/nuevo"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <ProfileFormPage />
               </Suspense>
             }
@@ -156,7 +157,7 @@ function AuthenticatedApp() {
           <Route
             path="perfiles/:id"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <ProfileDetailPage />
               </Suspense>
             }
@@ -164,7 +165,7 @@ function AuthenticatedApp() {
           <Route
             path="perfiles/:id/editar"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <ProfileFormPage />
               </Suspense>
             }
@@ -172,7 +173,7 @@ function AuthenticatedApp() {
           <Route
             path="onboarding"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <OnboardingPage />
               </Suspense>
             }
@@ -180,7 +181,7 @@ function AuthenticatedApp() {
           <Route
             path="onboarding/materiales/nuevo"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <OnboardingMaterialFormPage />
               </Suspense>
             }
@@ -188,7 +189,7 @@ function AuthenticatedApp() {
           <Route
             path="onboarding/materiales/:id"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <OnboardingMaterialFormPage />
               </Suspense>
             }
@@ -196,7 +197,7 @@ function AuthenticatedApp() {
           <Route
             path="buzon"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <ComplaintsPage />
               </Suspense>
             }
@@ -204,7 +205,7 @@ function AuthenticatedApp() {
           <Route
             path="buzon/:id"
             element={
-              <Suspense fallback={null}>
+              <Suspense fallback={<PageSkeleton />}>
                 <ComplaintDetailPage />
               </Suspense>
             }
@@ -213,7 +214,7 @@ function AuthenticatedApp() {
             <Route
               path="dev/aprobaciones"
               element={
-                <Suspense fallback={null}>
+                <Suspense fallback={<PageSkeleton />}>
                   <ApprovalsDemoPage />
                 </Suspense>
               }

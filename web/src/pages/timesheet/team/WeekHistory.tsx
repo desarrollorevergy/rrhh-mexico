@@ -65,8 +65,8 @@ export function WeekHistory({ employeeId, weekStart }: Props) {
       </button>
 
       {open && (
-        <div className="mt-2 rounded-xl border border-border bg-surface px-3 py-2 text-sm">
-          {failed && <p className="py-2 text-red-700">No se pudo cargar el historial.</p>}
+        <div className="mt-2 rounded-card border border-border bg-surface px-3 py-2 text-sm">
+          {failed && <p className="py-2 text-danger-ink">No se pudo cargar el historial.</p>}
           {!failed && items === null && <p className="py-2 text-muted">Cargando historial…</p>}
           {items?.length === 0 && <p className="py-2 text-muted">Sin movimientos registrados para esta semana.</p>}
 

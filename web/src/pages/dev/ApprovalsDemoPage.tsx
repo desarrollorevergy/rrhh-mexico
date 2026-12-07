@@ -27,10 +27,10 @@ interface ApprovalRequest {
 }
 
 const STATUS: Record<ApprovalRequest['status'], { label: string; className: string }> = {
-  pending: { label: 'Pendiente', className: 'bg-amber-100 text-amber-800' },
-  approved: { label: 'Aprobada', className: 'bg-green-100 text-green-800' },
-  rejected: { label: 'Rechazada', className: 'bg-red-100 text-red-800' },
-  cancelled: { label: 'Cancelada', className: 'bg-gray-200 text-gray-700' },
+  pending: { label: 'Pendiente', className: 'bg-warning-soft text-warning-ink' },
+  approved: { label: 'Aprobada', className: 'bg-success-soft text-success-ink' },
+  rejected: { label: 'Rechazada', className: 'bg-danger-soft text-danger-ink' },
+  cancelled: { label: 'Cancelada', className: 'bg-neutral-soft text-neutral-ink' },
 }
 
 const ACTIONS: Record<string, string> = {
@@ -41,7 +41,7 @@ const ACTIONS: Record<string, string> = {
   cancelled: 'Canceló',
 }
 
-const BUTTON = 'h-9 cursor-pointer rounded-lg px-3 text-sm font-semibold disabled:opacity-50'
+const BUTTON = 'h-9 cursor-pointer rounded-control px-3 text-sm font-semibold disabled:opacity-50'
 
 function stepLabel(request: ApprovalRequest): string {
   const names = request.steps.map((step) =>
@@ -102,7 +102,7 @@ export default function ApprovalsDemoPage() {
   }, [])
 
   const renderRow = (request: ApprovalRequest) => (
-    <li key={request.id} className="rounded-xl border border-border bg-surface p-3">
+    <li key={request.id} className="rounded-card border border-border bg-surface p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold">#{request.id}</span>
         <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS[request.status].className}`}>
@@ -124,14 +124,14 @@ export default function ApprovalsDemoPage() {
           <>
             <button
               type="button"
-              className={`${BUTTON} bg-brand-green text-white`}
+              className={`${BUTTON} bg-success text-white`}
               onClick={() => void run(() => apiPost<ApprovalRequest>(`/api/approvals/${request.id}/approve`))}
             >
               Aceptar
             </button>
             <button
               type="button"
-              className={`${BUTTON} bg-red-600 text-white`}
+              className={`${BUTTON} bg-danger text-white`}
               onClick={() => {
                 setRejecting(request.id)
                 setReason('')
@@ -144,7 +144,7 @@ export default function ApprovalsDemoPage() {
         {request.canResubmit && (
           <button
             type="button"
-            className={`${BUTTON} bg-brand-blue text-white`}
+            className={`${BUTTON} bg-primary text-white`}
             onClick={() => void run(() => apiPost<ApprovalRequest>(`/api/approvals/${request.id}/resubmit`))}
           >
             Reenviar
@@ -176,9 +176,9 @@ export default function ApprovalsDemoPage() {
             onChange={(event) => setReason(event.target.value)}
             placeholder="Motivo del rechazo"
             aria-label="Motivo del rechazo"
-            className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm text-text"
+            className="h-9 min-w-0 flex-1 rounded-control border border-border bg-surface px-3 text-sm text-text"
           />
-          <button type="submit" className={`${BUTTON} bg-red-600 text-white`}>
+          <button type="submit" className={`${BUTTON} bg-danger text-white`}>
             Confirmar rechazo
           </button>
         </form>
@@ -187,9 +187,9 @@ export default function ApprovalsDemoPage() {
   )
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 text-text">
-      <p className="text-[13px] font-bold text-accent">SOLO DESARROLLO</p>
-      <h1 className="text-2xl font-bold">Prueba del motor de aprobaciones</h1>
+    <div className="mx-auto max-w-form px-4 py-6 text-text">
+      <p className="text-overline text-accent">SOLO DESARROLLO</p>
+      <h1 className="text-page-title">Prueba del motor de aprobaciones</h1>
       <p className="mt-1 text-sm text-muted">
         Cadena de prueba: supervisor → Controlling + Almacén (en paralelo) → RRHH. Cambia de usuario arriba para
         actuar como cada uno.
@@ -197,14 +197,14 @@ export default function ApprovalsDemoPage() {
 
       <button
         type="button"
-        className={`${BUTTON} mt-4 bg-brand-blue text-white`}
+        className={`${BUTTON} mt-4 bg-primary text-white`}
         onClick={() => void run(() => apiPost<ApprovalRequest>('/api/approvals/demo'))}
       >
         Crear solicitud de prueba
       </button>
 
       {error && (
-        <p role="alert" className="mt-3 rounded-lg bg-red-100 px-3 py-2 text-sm font-medium text-red-800">
+        <p role="alert" className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-sm font-medium text-danger-ink">
           {error}
         </p>
       )}
@@ -216,7 +216,7 @@ export default function ApprovalsDemoPage() {
       <ul className="flex flex-col gap-2">{mine.map(renderRow)}</ul>
 
       {detail?.history && (
-        <section className="mt-6 rounded-xl border border-border bg-surface p-3">
+        <section className="mt-6 rounded-card border border-border bg-surface p-3">
           <h2 className="font-bold">Historial de la solicitud #{detail.id}</h2>
           <ol className="mt-2 flex flex-col gap-1 text-sm">
             {detail.history.map((entry, index) => (

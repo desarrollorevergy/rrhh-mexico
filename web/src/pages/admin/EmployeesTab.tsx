@@ -2,8 +2,9 @@ import { ChevronRight, Download, Plus, Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { saveFile } from '../../api/client.ts'
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_BOX, INPUT, messageOf } from './ui.ts'
-import { employeesApi, initialsOf, type EmployeeSummary } from './employees.ts'
+import { messageOf } from './ui.ts'
+import { employeesApi, type EmployeeSummary } from './employees.ts'
+import { Alert, Avatar, Badge, Button, buttonClasses, type Column, controlClasses, cx, DataTable } from '../../ui/index.ts'
 
 type StatusFilter = 'active' | 'inactive' | 'all'
 
@@ -13,30 +14,121 @@ const STATUS_OPTIONS: { id: StatusFilter; label: string }[] = [
   { id: 'all', label: 'Todos' },
 ]
 
-export function StatusBadge({ isActive }: { isActive: boolean }) {
+/**
+ * Columnas de la tabla de empleados. Una línea por dato (los textos largos se cortan con «…» y se leen
+ * completos al pasar el ratón): así caben el doble de filas en pantalla. Puesto y departamento van juntos.
+ */
+const COLUMNS: Column<EmployeeSummary>[] = [
+  {
+    key: 'name',
+    header: 'Empleado',
+    sortValue: (employee) => employee.fullName,
+    cell: (employee) => (
+      <div className="flex max-w-80 items-center gap-3">
+        <Avatar name={employee.fullName} size="xs" />
+        <div className="min-w-0">
+          {/* El enlace permite abrir el expediente también con el teclado. */}
+          <Link
+            to={`/empleados/${employee.id}`}
+            title={employee.fullName}
+            className="block truncate font-semibold text-text hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            {employee.fullName}
+          </Link>
+          <div className="truncate text-xs text-muted">{employee.email ?? 'Sin correo de empresa'}</div>
+        </div>
+      </div>
+    ),
+  },
+  {
+    key: 'number',
+    header: 'Núm.',
+    className: 'w-32',
+    sortValue: (employee) => employee.employeeNumber,
+    cell: (employee) => <span className="font-mono text-xs text-secondary">{employee.employeeNumber}</span>,
+  },
+  {
+    key: 'job',
+    header: 'Puesto y departamento',
+    sortValue: (employee) => employee.jobTitle,
+    cell: (employee) => (
+      <div className="max-w-72">
+        <div title={employee.jobTitle ?? undefined} className={cx('truncate', employee.jobTitle ? 'font-medium' : 'text-muted')}>
+          {employee.jobTitle ?? 'Sin puesto'}
+        </div>
+        <div title={employee.departmentName ?? undefined} className="truncate text-xs text-muted">
+          {employee.departmentName ?? 'Sin departamento'}
+        </div>
+      </div>
+    ),
+  },
+  {
+    key: 'project',
+    header: 'Analítica',
+    hideBelow: 'lg',
+    sortValue: (employee) => employee.projectCode,
+    cell: (employee) =>
+      employee.projectCode ? (
+        <div className="max-w-60">
+          <div className="font-mono text-xs">{employee.projectCode}</div>
+          {employee.projectName && (
+            <div title={employee.projectName} className="truncate text-xs text-muted">
+              {employee.projectName}
+            </div>
+          )}
+        </div>
+      ) : (
+        <span className="text-faint">—</span>
+      ),
+  },
+  {
+    key: 'status',
+    header: 'Estatus',
+    className: 'w-28',
+    sortValue: (employee) => (employee.isActive ? 0 : 1),
+    cell: (employee) => <StatusBadge isActive={employee.isActive} />,
+  },
+  {
+    key: 'open',
+    header: 'Abrir expediente',
+    headerHidden: true,
+    className: 'w-10 px-2 text-muted',
+    cell: () => <ChevronRight size={18} aria-hidden="true" />,
+  },
+]
+
+/** Móvil: fila compacta que abre el expediente. La insignia solo marca las bajas: «activo» es lo normal. */
+function EmployeeCard({ employee }: { employee: EmployeeSummary }) {
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-        isActive ? 'bg-green-100 text-green-800' : 'bg-gray-200 text-gray-700'
-      }`}
+    <Link
+      to={`/empleados/${employee.id}`}
+      className="flex items-center gap-3 px-4 py-3 hover:bg-accent-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
     >
-      <span className={`size-1.5 rounded-full ${isActive ? 'bg-green-600' : 'bg-gray-500'}`} aria-hidden="true" />
-      {isActive ? 'Activo' : 'Baja'}
-    </span>
+      <Avatar name={employee.fullName} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate font-semibold text-text">{employee.fullName}</span>
+          {!employee.isActive && <StatusBadge isActive={false} />}
+        </div>
+        <div className="truncate text-xs text-muted">
+          <span className="font-mono">{employee.employeeNumber}</span>
+          {employee.jobTitle && ` · ${employee.jobTitle}`}
+        </div>
+        {employee.departmentName && <div className="truncate text-xs text-muted">{employee.departmentName}</div>}
+      </div>
+      <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-muted" />
+    </Link>
   )
 }
 
-/** Avatar con las iniciales; hará de fotografía hasta que se puedan subir archivos. */
-export function Avatar({ name, size = 'size-9 text-xs' }: { name: string; size?: string }) {
+export function StatusBadge({ isActive }: { isActive: boolean }) {
   return (
-    <span
-      aria-hidden="true"
-      className={`bg-brand-gradient flex shrink-0 items-center justify-center rounded-full font-bold text-white ${size}`}
-    >
-      {initialsOf(name)}
-    </span>
+    <Badge tone={isActive ? 'success' : 'neutral'} dot>
+      {isActive ? 'Activo' : 'Baja'}
+    </Badge>
   )
 }
+
 
 // Vista global de empleados: pocos datos, los más importantes. Cada renglón abre el expediente.
 // `canCreate`: solo RRHH da de alta. `teamOnly`: el responsable ve solo su equipo directo activo.
@@ -104,11 +196,13 @@ export function EmployeesTab({ canCreate, teamOnly }: { canCreate: boolean; team
     })
   }, [employees, search, status])
 
-  if (loadError) return <p className={ERROR_BOX}>{loadError}</p>
-  if (!employees) return null
+  if (loadError) return <Alert tone="danger">{loadError}</Alert>
+
+  // Con el filtro en «Activos» o «Bajas», la columna de estatus diría lo mismo en todas las filas.
+  const columns = status === 'all' ? COLUMNS : COLUMNS.filter((column) => column.key !== 'status')
 
   const emptyMessage =
-    teamOnly && employees.length === 0 ? 'No tienes personas a tu cargo.' : 'Sin empleados con este filtro.'
+    teamOnly && employees?.length === 0 ? 'No tienes personas a tu cargo.' : 'Sin empleados con este filtro.'
 
   return (
     <>
@@ -126,17 +220,17 @@ export function EmployeesTab({ canCreate, teamOnly }: { canCreate: boolean; team
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Buscar por nombre, número, puesto, departamento o analítica"
             aria-label="Buscar empleado"
-            className={`${INPUT} pl-9`}
+            className={`${controlClasses()} h-10 pl-9`}
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {!teamOnly && (
-            // Ancho fijo en el contenedor: INPUT trae `w-full`.
+            // Ancho fijo en el contenedor: el control trae `w-full`.
             <div className="w-40">
               <select
                 aria-label="Filtrar por estatus"
-                className={INPUT}
+                className={`${controlClasses()} h-10`}
                 value={status}
                 onChange={(event) => setStatus(event.target.value as StatusFilter)}
               >
@@ -150,125 +244,37 @@ export function EmployeesTab({ canCreate, teamOnly }: { canCreate: boolean; team
           )}
           {canCreate && (
             // Lleva datos sensibles: solo RRHH (la API también lo exige).
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               onClick={() => void downloadExcel()}
-              disabled={downloading}
+              loading={downloading}
               title="Descargar en Excel todos los datos de los empleados activos"
-              className={`${BUTTON_SECONDARY} flex items-center gap-1.5`}
             >
-              <Download size={16} aria-hidden="true" /> {downloading ? 'Generando…' : 'Excel'}
-            </button>
+              {!downloading && <Download size={16} aria-hidden="true" />} Excel
+            </Button>
           )}
           {canCreate && (
-            <Link to="/empleados/nuevo" className={`${BUTTON_PRIMARY} flex items-center gap-1.5`}>
+            <Link to="/empleados/nuevo" className={buttonClasses()}>
               <Plus size={16} aria-hidden="true" /> Nuevo empleado
             </Link>
           )}
         </div>
       </div>
 
-      {downloadError && <p className={`${ERROR_BOX} mt-3`}>{downloadError}</p>}
+      {downloadError && <Alert tone="danger" className="mt-3">{downloadError}</Alert>}
 
-      <p className="mt-4 mb-2 text-xs text-muted">
-        {visible.length === 1 ? '1 empleado' : `${visible.length} empleados`}
-      </p>
-
-      {/* Móvil: lista compacta de tarjetas. */}
-      <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface shadow-sm md:hidden">
-        {visible.map((employee) => (
-          <li key={employee.id}>
-            <Link
-              to={`/empleados/${employee.id}`}
-              className="flex items-center gap-3 px-4 py-3 hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              <Avatar name={employee.fullName} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate font-semibold text-text">{employee.fullName}</span>
-                  <StatusBadge isActive={employee.isActive} />
-                </div>
-                <div className="truncate text-xs text-muted">
-                  <span className="font-mono">{employee.employeeNumber}</span>
-                  {employee.jobTitle && ` · ${employee.jobTitle}`}
-                </div>
-                {employee.departmentName && <div className="truncate text-xs text-muted">{employee.departmentName}</div>}
-              </div>
-              <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-muted" />
-            </Link>
-          </li>
-        ))}
-        {visible.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted">{emptyMessage}</li>}
-      </ul>
-
-      {/* Escritorio: tabla. Puesto y departamento van juntos para dar aire a cada columna. */}
-      <div className="hidden overflow-hidden rounded-2xl border border-border bg-surface shadow-sm md:block">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border text-[11px] tracking-wide text-muted uppercase">
-            <tr>
-              <th className="px-4 py-3 font-semibold">Empleado</th>
-              <th className="w-32 px-4 py-3 font-semibold">Núm.</th>
-              <th className="px-4 py-3 font-semibold">Puesto y departamento</th>
-              <th className="px-4 py-3 font-semibold max-lg:hidden">Analítica</th>
-              <th className="w-28 px-4 py-3 font-semibold">Estatus</th>
-              <th className="w-10 px-2 py-3" aria-label="Abrir" />
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((employee) => (
-              <tr
-                key={employee.id}
-                className="cursor-pointer border-b border-border last:border-0 hover:bg-accent-soft"
-                onClick={() => void navigate(`/empleados/${employee.id}`)}
-              >
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-3">
-                    <Avatar name={employee.fullName} />
-                    <div className="min-w-0">
-                      {/* El enlace permite abrir el expediente también con el teclado. */}
-                      <Link
-                        to={`/empleados/${employee.id}`}
-                        className="block truncate font-semibold text-text hover:underline focus-visible:outline-2 focus-visible:outline-accent"
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        {employee.fullName}
-                      </Link>
-                      <div className="truncate text-xs text-muted">{employee.email ?? 'Sin correo de empresa'}</div>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-4 py-3 font-mono text-xs text-secondary">{employee.employeeNumber}</td>
-                <td className="px-4 py-3">
-                  <div className={employee.jobTitle ? 'font-medium' : 'text-faint'}>{employee.jobTitle ?? 'Sin puesto'}</div>
-                  <div className="text-xs text-muted">{employee.departmentName ?? 'Sin departamento'}</div>
-                </td>
-                <td className="px-4 py-3 max-lg:hidden">
-                  {employee.projectCode ? (
-                    <>
-                      <div className="font-mono text-xs">{employee.projectCode}</div>
-                      {employee.projectName && <div className="text-xs text-muted">{employee.projectName}</div>}
-                    </>
-                  ) : (
-                    <span className="text-faint">—</span>
-                  )}
-                </td>
-                <td className="px-4 py-3">
-                  <StatusBadge isActive={employee.isActive} />
-                </td>
-                <td className="px-2 py-3 text-muted">
-                  <ChevronRight size={18} aria-hidden="true" />
-                </td>
-              </tr>
-            ))}
-            {visible.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-muted">
-                  {emptyMessage}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+      <div className="mt-4">
+        <DataTable
+          caption={teamOnly ? 'Personas a tu cargo' : 'Empleados'}
+          rows={employees ? visible : null}
+          rowKey={(employee) => employee.id}
+          columns={columns}
+          initialSort={{ key: 'name', direction: 'asc' }}
+          onRowClick={(employee) => void navigate(`/empleados/${employee.id}`)}
+          mobileCard={(employee) => <EmployeeCard employee={employee} />}
+          empty={emptyMessage}
+          countLabel={['empleado', 'empleados']}
+        />
       </div>
     </>
   )
