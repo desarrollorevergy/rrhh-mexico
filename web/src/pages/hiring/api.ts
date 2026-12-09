@@ -5,7 +5,7 @@ import type { ProgressItem } from '../../ui/index.ts'
 // Tipos, etiquetas y llamadas de Contratación (módulo 02).
 
 export type HiringReason = 'nuevo' | 'sustitucion' | 'incremento_actividad' | 'cobertura_vacaciones'
-export type ContractType = 'indefinido' | 'proyecto'
+export type ContractType = 'indefinido' | 'proyecto' | 'determinado'
 export type HiringStage = 'pending_hr' | 'pending_direction' | 'authorized' | 'filled' | 'rejected' | 'cancelled'
 
 export interface Hiring {
@@ -199,7 +199,7 @@ export function summaryLabel(summary: CandidateSummary, positions?: number): str
     .join(' · ')
 }
 
-export const CONTRACT_LABELS: Record<ContractType, string> = { indefinido: 'Indefinido', proyecto: 'Por proyecto' }
+export const CONTRACT_LABELS: Record<ContractType, string> = { indefinido: 'Indefinido', proyecto: 'Por obra', determinado: 'Por tiempo determinado' }
 
 export const STAGE_LABELS: Record<HiringStage, string> = {
   pending_hr: 'Pendiente de RRHH',

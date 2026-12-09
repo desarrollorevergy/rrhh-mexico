@@ -4,7 +4,7 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
 export const MARITAL_STATUSES = ['soltero', 'casado', 'union_libre', 'divorciado', 'viudo'] as const
 export const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const
-export const CONTRACT_TYPES = ['indefinido', 'proyecto'] as const
+export const CONTRACT_TYPES = ['indefinido', 'proyecto', 'determinado'] as const
 
 export type MaritalStatus = (typeof MARITAL_STATUSES)[number]
 export type BloodType = (typeof BLOOD_TYPES)[number]

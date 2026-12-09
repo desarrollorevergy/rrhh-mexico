@@ -12,7 +12,7 @@ const MARITAL_STATUS: Record<string, string> = {
   viudo: 'Viudo(a)',
 }
 
-const CONTRACT_TYPE: Record<string, string> = { indefinido: 'Indefinido', proyecto: 'Por proyecto' }
+const CONTRACT_TYPE: Record<string, string> = { indefinido: 'Indefinido', proyecto: 'Por obra', determinado: 'Por tiempo determinado' }
 
 type Value = string | number | Date | null
 

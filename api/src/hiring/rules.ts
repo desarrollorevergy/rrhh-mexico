@@ -9,7 +9,7 @@ export type DateKey = string
 export const HIRING_REASONS = ['nuevo', 'sustitucion', 'incremento_actividad', 'cobertura_vacaciones'] as const
 export type HiringReason = (typeof HIRING_REASONS)[number]
 
-export const CONTRACT_TYPES = ['indefinido', 'proyecto'] as const
+export const CONTRACT_TYPES = ['indefinido', 'proyecto', 'determinado'] as const
 export type ContractType = (typeof CONTRACT_TYPES)[number]
 
 /** Días naturales mínimos entre la solicitud y la fecha de ingreso. */
