@@ -74,6 +74,17 @@ const TODAY = todayKey()
 /** Día relativo a hoy: T(-3) es hace tres días. */
 const T = (offset: number): DateKey => addDays(TODAY, offset)
 
+// Quien pide vacaciones en la demo cumple años de servicio hace 60 días: así sus solicitudes
+// (de T-24 a T+37) caen dentro de los 6 meses en que se usan los días de ley (regla del 2026-12-09),
+// sea cual sea el día en que se genere la demo. Conserva el año de ingreso.
+const VACATIONERS = new Set(['oym-4', 'dev-colaborador', 'oym-2', 'oym-1', 'ing-2', 'ing-1', 'alm-1', 'alm-3'])
+const anniversaryLike = (hireDate: DateKey): DateKey => {
+  const pivot = T(-60)
+  const day = pivot.slice(5) === '02-29' ? '02-28' : pivot.slice(5)
+  const year = Math.min(Number(hireDate.slice(0, 4)), Number(pivot.slice(0, 4)) - 1)
+  return `${year}-${day}`
+}
+
 /** Siguiente día laborable (lunes a viernes) a partir de una fecha, incluida. */
 function weekdayFrom(date: DateKey): DateKey {
   let day = date
@@ -340,7 +351,7 @@ async function run(db: DbConfig): Promise<void> {
   const everyone: Person[] = [
     ...DEV_USERS.map((user) => ({ key: user.id, name: user.name, hireDate: user.hireDate, supervisor: user.reportsTo, ...DEV_PLACEMENT[user.id]! })),
     ...PEOPLE,
-  ]
+  ].map((person) => (VACATIONERS.has(person.key) ? { ...person, hireDate: anniversaryLike(person.hireDate) } : person))
 
   // Alta de las personas de la demostración.
   for (const [index, person] of PEOPLE.entries()) {
@@ -649,14 +660,26 @@ async function run(db: DbConfig): Promise<void> {
     (await at(created, () => absences.create(ids.get(key)!, parseAbsence({ type, startDate: start, endDate: end, comment }), TZ))).id
   const decideAbsence = (who: string, when: Date, id: number, decision: 'approve' | 'reject', reason?: string) =>
     at(when, () => absenceReview.decide(actor(who), id, decision, reason))
+  // Las vacaciones se piden por al menos 6 días laborables (regla del 2026-12-09): el fin es el
+  // sexto día laborable desde el inicio, saltando domingos y festivos.
+  const vacationHolidays = new Set(
+    (await pool.request().query<{ d: DateKey }>('SELECT CONVERT(char(10), holiday_date, 23) AS d FROM holidays')).recordset.map((r) => r.d),
+  )
+  const sixWorkingDaysFrom = (start: DateKey): DateKey => {
+    let day = start
+    for (let counted = 0; ; day = addDays(day, 1)) {
+      if (new Date(`${day}T00:00:00Z`).getUTCDay() !== 0 && !vacationHolidays.has(day)) counted += 1
+      if (counted === 6) return day
+    }
+  }
 
   // Vacaciones ya disfrutadas (aprobadas por supervisor y RRHH).
   {
     const start = mondayOf(T(-24))
-    const id = await requestAbsence('oym-4', localAt(T(-45), '09:10'), 'vacation', start, addDays(start, 4), 'Viaje familiar.')
+    const id = await requestAbsence('oym-4', localAt(T(-45), '09:10'), 'vacation', start, sixWorkingDaysFrom(start), 'Viaje familiar.')
     await decideAbsence('dev-supervisor', localAt(T(-44), '10:00'), id, 'approve')
     await decideAbsence('dev-rrhh', localAt(T(-43), '12:00'), id, 'approve')
-    markAbsent('oym-4', start, addDays(start, 4))
+    markAbsent('oym-4', start, sixWorkingDaysFrom(start))
   }
   // Incapacidad (pasa por los dos para conocimiento).
   {
@@ -669,39 +692,39 @@ async function run(db: DbConfig): Promise<void> {
   // Pendiente del supervisor: la del «Colaborador de Prueba», para aprobarla en la demostración.
   {
     const start = mondayOf(T(18))
-    await requestAbsence('dev-colaborador', localAt(T(-1), '18:20'), 'vacation', start, addDays(start, 3), 'Fin de año con mi familia.')
+    await requestAbsence('dev-colaborador', localAt(T(-1), '18:20'), 'vacation', start, sixWorkingDaysFrom(start), 'Fin de año con mi familia.')
   }
   {
     const start = mondayOf(T(25))
-    await requestAbsence('oym-2', localAt(T(-2), '09:00'), 'vacation', start, addDays(start, 2), null)
+    await requestAbsence('oym-2', localAt(T(-2), '09:00'), 'vacation', start, sixWorkingDaysFrom(start), null)
   }
   // Aprobada por el supervisor: pendiente de RRHH.
   {
     const start = mondayOf(T(32))
-    const id = await requestAbsence('oym-1', localAt(T(-4), '13:00'), 'vacation', start, addDays(start, 5), 'Vacaciones de invierno.')
+    const id = await requestAbsence('oym-1', localAt(T(-4), '13:00'), 'vacation', start, sixWorkingDaysFrom(start), 'Vacaciones de invierno.')
     await decideAbsence('dev-supervisor', localAt(T(-2), '16:45'), id, 'approve')
   }
   {
     const start = mondayOf(T(11))
-    const id = await requestAbsence('ing-2', localAt(T(-3), '10:00'), 'vacation', start, addDays(start, 1), 'Trámite personal.')
+    const id = await requestAbsence('ing-2', localAt(T(-3), '10:00'), 'vacation', start, sixWorkingDaysFrom(start), 'Trámite personal.')
     await decideAbsence('sup-ing', localAt(T(-1), '09:30'), id, 'approve')
   }
   // Rechazada por el supervisor.
   {
     const start = mondayOf(T(4))
-    const id = await requestAbsence('ing-1', localAt(T(-6), '11:20'), 'vacation', start, addDays(start, 4), null)
+    const id = await requestAbsence('ing-1', localAt(T(-12), '11:20'), 'vacation', start, sixWorkingDaysFrom(start), null)
     await decideAbsence('sup-ing', localAt(T(-5), '10:10'), id, 'reject', 'Esa semana es la entrega de la ingeniería del parque Navojoa; ¿puedes moverlas a la siguiente?')
   }
   // Cancelada por el propio colaborador.
   {
     const start = mondayOf(T(15))
-    const id = await requestAbsence('alm-1', localAt(T(-10), '12:00'), 'vacation', start, addDays(start, 2), null)
+    const id = await requestAbsence('alm-1', localAt(T(-10), '12:00'), 'vacation', start, sixWorkingDaysFrom(start), null)
     await at(localAt(T(-8), '08:50'), () => absences.cancel(actor('alm-1'), id))
   }
   // Aprobadas a futuro.
   {
     const start = mondayOf(T(22))
-    const id = await requestAbsence('alm-3', localAt(T(-15), '09:00'), 'vacation', start, addDays(start, 5), null)
+    const id = await requestAbsence('alm-3', localAt(T(-15), '09:00'), 'vacation', start, sixWorkingDaysFrom(start), null)
     await decideAbsence('sup-alm', localAt(T(-14), '10:00'), id, 'approve')
     await decideAbsence('dev-rrhh', localAt(T(-14), '13:00'), id, 'approve')
   }

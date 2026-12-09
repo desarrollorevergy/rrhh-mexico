@@ -21,12 +21,20 @@ export interface AbsenceRequest {
   createdAt: string
 }
 
-/** Saldo de vacaciones de un año de servicio (de aniversario a aniversario). */
+/**
+ * Saldo de vacaciones de un año de servicio (de aniversario a aniversario). El primer año no da
+ * días; los de ley se ganan al cumplir cada año y se usan hasta `legalUntil` (6 meses).
+ */
 export interface VacationBalance {
   number: number
   start: string
   end: string
+  /** Días de ley de este año de servicio (0 el primero). */
   entitlement: number
+  /** Último día para usar los días de ley. */
+  legalUntil: string
+  /** Siguiente aniversario y días que dará. */
+  next: { date: string; days: number }
   adjustment: number
   used: number
   reserved: number
@@ -38,6 +46,8 @@ export interface AbsenceOverview {
   /** null si RRHH aún no registró la fecha de ingreso. */
   hireDate: string | null
   balance: VacationBalance | null
+  /** Primer día en que pueden empezar unas vacaciones pedidas hoy (3 días laborables de antelación). */
+  earliestVacationStart: string
   requests: AbsenceRequest[]
 }
 

@@ -44,7 +44,7 @@ describe.skipIf(!db)('Vacaciones y ausentismos del colaborador', () => {
   const service = createAbsenceService({ db: dbConfig, approvals, now: () => new Date('2026-11-16T18:00:00Z') })
 
   let bossId = 0
-  let workerId = 0 // con supervisor y fecha de ingreso 2026-03-10 (año de servicio 1: 12 días)
+  let workerId = 0 // con supervisor y fecha de ingreso 2025-08-10 (año de servicio 2: 12 días, de ley hasta el 2027-02-09)
   let lonerId = 0 // sin supervisor
   let newcomerId = 0 // sin fecha de ingreso
   let boss: Actor
@@ -69,8 +69,8 @@ describe.skipIf(!db)('Vacaciones y ausentismos del colaborador', () => {
             OUTPUT INSERTED.id VALUES (@number, 'Ausencias de Prueba', @email, @hireDate, @supervisorId)`)
       ).recordset[0]!.id
     bossId = await insert('jefe', '2019-03-04', null)
-    workerId = await insert('tec', '2026-03-10', bossId)
-    lonerId = await insert('solo', '2026-03-10', null)
+    workerId = await insert('tec', '2025-08-10', bossId)
+    lonerId = await insert('solo', '2025-08-10', null)
     newcomerId = await insert('nuevo', null, bossId)
 
     boss = { employeeId: bossId, roles: ['colaborador', 'supervisor'] }
@@ -103,17 +103,17 @@ describe.skipIf(!db)('Vacaciones y ausentismos del colaborador', () => {
     return result.recordset[0]!.id
   }
 
-  it('el primer año tiene los 12 días desde el ingreso', async () => {
+  it('al cumplir el primer año tiene 12 días', async () => {
     const overview = await service.overview(workerId, MX)
-    expect(overview).toMatchObject({ today: '2026-11-16', hireDate: '2026-03-10', requests: [] })
-    expect(overview.balance).toMatchObject({ number: 1, entitlement: 12, available: 12, end: '2027-03-09' })
+    expect(overview).toMatchObject({ today: '2026-11-16', hireDate: '2025-08-10', requests: [] })
+    expect(overview.balance).toMatchObject({ number: 2, entitlement: 12, available: 12, end: '2027-08-09', legalUntil: '2027-02-09' })
   })
 
   it('la vista previa cuenta de lunes a sábado y avisa si no alcanza', async () => {
     // Del lunes 23 al domingo 29 de noviembre: 6 días laborables.
     const ok = await service.preview(workerId, vacation('2026-11-23', '2026-11-29'), MX)
     expect(ok).toMatchObject({ days: 6, problem: null })
-    expect(ok.years[0]).toMatchObject({ number: 1, available: 12, requested: 6, shortage: 0 })
+    expect(ok.years[0]).toMatchObject({ number: 2, available: 12, requested: 6, shortage: 0 })
 
     const tooMany = await service.preview(workerId, vacation('2026-11-23', '2026-12-12'), MX)
     expect(tooMany.problem).toContain('Saldo insuficiente')
@@ -137,7 +137,8 @@ describe.skipIf(!db)('Vacaciones y ausentismos del colaborador', () => {
   })
 
   it('pasa por el supervisor y por RRHH; al aprobarse descuenta el saldo y ya no la cancela el colaborador', async () => {
-    const created = await service.create(workerId, vacation('2026-12-01', '2026-12-03'), MX)
+    // Martes 1 a lunes 7 de diciembre: 6 días laborables.
+    const created = await service.create(workerId, vacation('2026-12-01', '2026-12-07'), MX)
     const approvalId = await approvalOf(created.id)
 
     await approvals.decide(approvalId, boss, 'approve')
@@ -145,13 +146,13 @@ describe.skipIf(!db)('Vacaciones y ausentismos del colaborador', () => {
 
     await approvals.decide(approvalId, hr, 'approve')
     expect((await service.overview(workerId, MX)).requests[0]).toMatchObject({ status: 'approved', canCancel: false })
-    expect(await balanceOf(workerId)).toMatchObject({ used: 3, reserved: 0, available: 9 })
+    expect(await balanceOf(workerId)).toMatchObject({ used: 6, reserved: 0, available: 6 })
     await expect(service.cancel(worker, created.id)).rejects.toThrow('Solo se puede cancelar una solicitud pendiente')
   })
 
   it('un rechazo es definitivo, muestra el motivo y devuelve el saldo', async () => {
     const before = await balanceOf(workerId)
-    const created = await service.create(workerId, vacation('2026-12-14', '2026-12-15'), MX)
+    const created = await service.create(workerId, vacation('2026-12-14', '2026-12-19'), MX)
     await approvals.decide(await approvalOf(created.id), boss, 'reject', 'Cierre de proyecto esa semana')
 
     const rejected = (await service.overview(workerId, MX)).requests[0]
@@ -163,8 +164,17 @@ describe.skipIf(!db)('Vacaciones y ausentismos del colaborador', () => {
     await expect(service.create(workerId, vacation('2026-11-10', '2026-11-11'), MX)).rejects.toThrow('fechas pasadas')
   })
 
+  it('se piden con 3 días laborables de antelación y por al menos 6 días', async () => {
+    // Hoy es lunes 16: martes, miércoles y jueves de antelación → desde el viernes 20.
+    expect((await service.overview(workerId, MX)).earliestVacationStart).toBe('2026-11-20')
+    const early = await service.preview(workerId, vacation('2026-11-19', '2026-11-25'), MX)
+    expect(early.problem).toContain('lo más pronto que pueden empezar es el 20/11/2026')
+    const short = await service.preview(workerId, vacation('2026-11-20', '2026-11-21'), MX)
+    expect(short.problem).toContain('al menos 6 días laborables')
+  })
+
   it('quien no tiene supervisor va directo a RRHH', async () => {
-    const created = await service.create(lonerId, vacation('2026-11-24', '2026-11-25'), MX)
+    const created = await service.create(lonerId, vacation('2026-11-23', '2026-11-28'), MX)
     expect(created.status).toBe('pending_hr')
     await approvals.decide(await approvalOf(created.id), hr, 'approve')
     expect((await service.overview(lonerId, MX)).requests[0]?.status).toBe('approved')

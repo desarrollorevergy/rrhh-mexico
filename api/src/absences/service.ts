@@ -9,6 +9,9 @@ import { getPool } from '../db/pool.js'
 import { isValidTimeZone, localParts } from '../timesheet/shift.js'
 import {
   checkVacationRequest,
+  earliestVacationStart,
+  MIN_VACATION_DAYS,
+  NOTICE_WORKING_DAYS,
   vacationBalance,
   workingDays,
   type BalanceInput,
@@ -53,6 +56,8 @@ export interface AbsenceOverview {
   hireDate: DateKey | null
   /** Saldo de vacaciones del año de servicio en curso. null sin fecha de ingreso. */
   balance: VacationBalance | null
+  /** Primer día en que pueden empezar unas vacaciones pedidas hoy (3 días laborables de antelación). */
+  earliestVacationStart: DateKey
   requests: AbsenceView[]
 }
 
@@ -127,15 +132,33 @@ const PROBLEMS: Record<Exclude<VacationCheck, { ok: true }>['reason'], string> =
   before_hire: 'El periodo empieza antes de tu fecha de ingreso',
   overlap: 'Ya tienes vacaciones solicitadas en alguno de esos días',
   insufficient: 'Saldo insuficiente',
+  too_short: 'Pides menos días del mínimo',
 }
 
 function vacationProblem(check: VacationCheck): string | null {
   if (check.ok) return null
+  if (check.reason === 'too_short') {
+    return check.minimum < MIN_VACATION_DAYS
+      ? `Te quedan ${check.minimum} día(s) de vacaciones: pídelos todos en una misma solicitud`
+      : `Las vacaciones se piden por al menos ${MIN_VACATION_DAYS} días laborables`
+  }
   if (check.reason !== 'insufficient') return PROBLEMS[check.reason]
   const short = check.years.find((year) => year.shortage > 0)
-  return short
-    ? `Saldo insuficiente: pides ${short.requested} día(s) y te quedan ${Math.max(0, short.balance.available)} hasta el ${short.balance.end}`
-    : PROBLEMS.insufficient
+  if (!short) return PROBLEMS.insufficient
+  const { balance } = short
+  if (balance.number === 1 && balance.entitlement === 0 && balance.available <= 0) {
+    return `Aún no tienes días de vacaciones: los primeros ${balance.next.days} llegan al cumplir tu primer año, el ${dayLabel(balance.next.date)}`
+  }
+  if (short.outsideWindow > 0) {
+    return `Los días de vacaciones de este año se usan hasta el ${dayLabel(balance.legalUntil)}; los siguientes ${balance.next.days} llegan el ${dayLabel(balance.next.date)}`
+  }
+  return `Saldo insuficiente: pides ${short.requested} día(s) y te quedan ${Math.max(0, balance.available)}`
+}
+
+/** «2027-03-10» → «10/03/2027», para los mensajes. */
+function dayLabel(date: string): string {
+  const [year, month, day] = date.split('-')
+  return `${day}/${month}/${year}`
 }
 
 export function statusOf(row: { approval_status: ApprovalStatus | null; steps: string | null; current_step: number | null; cancelled_at: Date | null }): AbsenceStatus {
@@ -220,6 +243,14 @@ export function createAbsenceService(options: AbsenceServiceOptions) {
     return row
   }
 
+  /** Primer día en que pueden empezar unas vacaciones pedidas hoy (antelación en días laborables). */
+  async function earliestStart(target: Queryable, today: DateKey): Promise<DateKey> {
+    // Un mes alcanza de sobra para encontrar tres días laborables, aun con festivos seguidos.
+    const horizon = new Date(`${today}T00:00:00Z`)
+    horizon.setUTCDate(horizon.getUTCDate() + 31)
+    return earliestVacationStart(today, await loadHolidays(target, today, horizon.toISOString().slice(0, 10)))
+  }
+
   /**
    * Días que cubriría la solicitud y, si no se puede pedir, por qué. Es la misma comprobación
    * para la vista previa del formulario y para crear la solicitud.
@@ -259,6 +290,17 @@ export function createAbsenceService(options: AbsenceServiceOptions) {
     }
     if (input.startDate < today) {
       return { days, preview: { days: days.length, years: [], problem: 'Las vacaciones no se pueden pedir para fechas pasadas' } }
+    }
+    const earliest = await earliestStart(target, today)
+    if (input.startDate < earliest) {
+      return {
+        days,
+        preview: {
+          days: days.length,
+          years: [],
+          problem: `Las vacaciones se piden con al menos ${NOTICE_WORKING_DAYS} días laborables de antelación: lo más pronto que pueden empezar es el ${dayLabel(earliest)}`,
+        },
+      }
     }
     const check = checkVacationRequest(await loadBalanceInput(target, employeeId, hireDate), days)
     return {
@@ -335,7 +377,7 @@ export function createAbsenceService(options: AbsenceServiceOptions) {
       const today = todayIn(timeZone)
       const { hireDate } = await loadEmployee(pool, employeeId, false)
       const balance = hireDate ? vacationBalance(await loadBalanceInput(pool, employeeId, hireDate), today) : null
-      return { today, hireDate, balance, requests: await listRequests(employeeId) }
+      return { today, hireDate, balance, earliestVacationStart: await earliestStart(pool, today), requests: await listRequests(employeeId) }
     },
 
     /** Qué pasaría si se enviara esta solicitud: días que cuenta y si el saldo alcanza. */
