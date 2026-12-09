@@ -24,6 +24,9 @@ Thumbs.db
 npm-debug.log*
 # Datos reales exportados de la app anterior (datos personales): nunca al repositorio
 data/
+# Hojas exportadas que se dejen por error en la raíz (datos personales): van en data/
+/*.csv
+/*.xlsx
 
 # Script SQL de la demostración generado en local (npm run db:export-demo)
 db/demo/

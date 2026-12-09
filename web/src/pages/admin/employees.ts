@@ -76,7 +76,8 @@ export const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
 
 export const CONTRACT_TYPE_LABELS: Record<string, string> = {
   indefinido: 'Indefinido',
-  proyecto: 'Por proyecto',
+  proyecto: 'Por obra',
+  determinado: 'Por tiempo determinado',
 }
 
 /** «4 mar 2019» a partir de AAAA-MM-DD, sin depender de la zona horaria. */

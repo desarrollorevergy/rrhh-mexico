@@ -36,7 +36,7 @@ export interface DevEmployeeFile {
   sizeShoes: string
   sizeJacket: string
   sizeShirt: string
-  contractType: 'indefinido' | 'proyecto'
+  contractType: 'indefinido' | 'proyecto' | 'determinado'
   contractStart: string
   contractEnd: string | null
   criminalRecordLetter: boolean

@@ -181,7 +181,7 @@ function HireFormCard({ item, candidate, run, busy }: { item: Hiring; candidate:
   const [attempted, setAttempted] = useState(false)
   const hireDateError = hireDate === '' ? 'Elige la fecha de ingreso.' : null
   const contractEndError =
-    item.contractType === 'proyecto' && contractEnd && hireDate && contractEnd < hireDate ? 'El fin del contrato no puede ser anterior al ingreso.' : null
+    item.contractType !== 'indefinido' && contractEnd && hireDate && contractEnd < hireDate ? 'El fin del contrato no puede ser anterior al ingreso.' : null
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -198,7 +198,7 @@ function HireFormCard({ item, candidate, run, busy }: { item: Hiring; candidate:
     void run(() =>
       hiringApi.hireCandidate(item.id, candidate.linkId, {
         hireDate,
-        contractEnd: item.contractType === 'proyecto' && contractEnd ? contractEnd : undefined,
+        contractEnd: item.contractType !== 'indefinido' && contractEnd ? contractEnd : undefined,
         employeeNumber: employeeNumber.trim() || undefined,
         email: email.trim() || undefined,
       }),
@@ -214,7 +214,7 @@ function HireFormCard({ item, candidate, run, busy }: { item: Hiring; candidate:
       <Field label="Fecha de ingreso (Alta IMSS)" id="hire-date" required error={attempted ? hireDateError : null}>
         <DatePicker value={hireDate} onChange={setHireDate} />
       </Field>
-      {item.contractType === 'proyecto' && (
+      {item.contractType !== 'indefinido' && (
         <Field label="Fin del contrato" id="hire-contract-end" optional error={attempted ? contractEndError : null}>
           <DatePicker min={hireDate || undefined} value={contractEnd} onChange={setContractEnd} />
         </Field>

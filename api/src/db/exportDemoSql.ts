@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadConfig } from '../config/env.js'
 import { closePool, getPool } from './pool.js'
+import { DATA_TABLES, deleteAllDataSql } from './dataTables.js'
 
 // Convierte la demostración de la base LOCAL (npm run db:seed-demo) en un único script SQL para
 // pegarlo y ejecutarlo en el editor de consultas de Azure (decisión del usuario, 2026-12-03:
@@ -16,27 +17,7 @@ import { closePool, getPool } from './pool.js'
 // enlazan por código y se dan de alta las que falten. Los festivos se añaden si faltan. Va en una transacción: si algo
 // falla no cambia nada.
 
-/** Tablas en orden de inserción (el borrado va al revés). */
-const TABLES = [
-  'departments',
-  'employees',
-  'job_profiles',
-  'approval_requests',
-  'approval_actions',
-  'hiring_requests',
-  'talent_candidates',
-  'hiring_candidates',
-  'absence_requests',
-  'absence_days',
-  'vacation_adjustments',
-  'termination_requests',
-  'termination_debt_checks',
-  'time_entries',
-  'time_entry_changes',
-  'complaint_reports',
-  'complaint_actions',
-  'onboarding_materials',
-] as const
+const TABLES = DATA_TABLES
 
 /** Referencias circulares de employees: se insertan vacías y se rellenan al final. */
 const EMPLOYEE_DEFERRED = ['supervisor_id', 'job_profile_id']
@@ -90,15 +71,7 @@ async function exportDemo(): Promise<string> {
     'BEGIN TRANSACTION;',
     '',
     '-- 1. Borrado',
-    ...[...TABLES]
-      .reverse()
-      .flatMap((table) =>
-        table === 'employees'
-          ? ['UPDATE employees SET supervisor_id = NULL, job_profile_id = NULL;', 'DELETE FROM employees;']
-          : table === 'job_profiles'
-            ? ['UPDATE employees SET job_profile_id = NULL;', 'DELETE FROM job_profiles;']
-            : [`DELETE FROM ${table};`],
-      ),
+    ...deleteAllDataSql(),
     '',
   ]
 
