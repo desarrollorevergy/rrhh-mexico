@@ -128,7 +128,11 @@ export default function BalancesPage() {
         row.balance ? (
           <>
             <div>{row.balance.number}</div>
-            <div className="text-xs text-muted">hasta {formatDate(row.balance.end)}</div>
+            <div className="text-xs text-muted">
+              {row.balance.entitlement === 0
+                ? `sin días hasta el ${formatDate(row.balance.next.date)}`
+                : `de ley hasta el ${formatDate(row.balance.legalUntil)}`}
+            </div>
           </>
         ) : (
           <span className="text-xs text-muted">Sin saldo: falta la fecha de ingreso</span>
@@ -191,7 +195,7 @@ export default function BalancesPage() {
       {form && (
         <Dialog
           title="Ajustar saldo"
-          description={`${form.employee.employeeName}: ${form.employee.balance?.available} día(s) disponibles en su año de servicio ${form.employee.balance?.number}. El ajuste solo afecta a ese año.`}
+          description={`${form.employee.employeeName}: ${form.employee.balance?.available} día(s) disponibles en su año de servicio ${form.employee.balance?.number}. El ajuste solo afecta a ese año y vale hasta su siguiente aniversario, aunque los días de ley ya hayan caducado.`}
           confirmLabel="Guardar ajuste"
           busy={saving}
           confirmDisabled={!daysValid || !form.reason.trim()}

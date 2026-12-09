@@ -12,6 +12,7 @@ import {
   type AbsencePreview,
   type AbsenceRequest,
   type AbsenceType,
+  type VacationBalance,
 } from './api.ts'
 import { Alert, Badge, Button, CARD, DateRangePicker, Dialog, Field, Page, PageHeader, PageSkeleton, Select, Textarea } from '../../ui/index.ts'
 
@@ -22,7 +23,7 @@ interface FormState {
   comment: string
 }
 
-const emptyForm = (today: string): FormState => ({ type: 'vacation', startDate: today, endDate: today, comment: '' })
+const emptyForm = (start: string): FormState => ({ type: 'vacation', startDate: start, endDate: start, comment: '' })
 
 function Kpi({ label, value, strong = false }: { label: string; value: number; strong?: boolean }) {
   return (
@@ -91,7 +92,7 @@ export default function AbsencesPage() {
   const openForm = () => {
     if (!overview) return
     setFormError(null)
-    setForm(emptyForm(overview.today))
+    setForm(emptyForm(overview.earliestVacationStart))
   }
 
   const submit = async () => {
@@ -151,10 +152,7 @@ export default function AbsencesPage() {
         <h2 className="text-sm font-bold">Saldo de vacaciones</h2>
         {balance ? (
           <>
-            <p className="mt-0.5 text-xs text-muted">
-              Año de servicio {balance.number}: del {formatDate(balance.start)} al {formatDate(balance.end)}. Los días que no
-              uses caducan al terminar.
-            </p>
+            <p className="mt-0.5 text-xs text-muted">{balanceNote(balance, overview.today)}</p>
             <div className="mt-3 grid grid-cols-4 gap-1.5">
               <Kpi label="Disponibles" value={balance.available} strong />
               <Kpi label="Del año" value={balance.entitlement + balance.adjustment} />
@@ -233,14 +231,18 @@ export default function AbsencesPage() {
           <Field
             label="Fechas (desde – hasta)"
             required
-            hint="Escribe las fechas o elígelas en el calendario: primero el día de inicio y después el último."
+            hint={
+              form.type === 'vacation'
+                ? 'Al menos 6 días laborables (o lo que te quede, si es menos), pedidos con 3 días laborables de antelación. Escribe las fechas o elígelas en el calendario.'
+                : 'Escribe las fechas o elígelas en el calendario: primero el día de inicio y después el último.'
+            }
             error={rangeInvalid ? 'La fecha final no puede ser anterior a la inicial.' : null}
           >
             <DateRangePicker
               start={form.startDate}
               end={form.endDate}
-              // Las vacaciones no se piden para fechas pasadas; la incapacidad sí.
-              min={form.type === 'vacation' ? overview.today : undefined}
+              // Las vacaciones se piden con 3 días laborables de antelación; la incapacidad admite fechas pasadas.
+              min={form.type === 'vacation' ? overview.earliestVacationStart : undefined}
               onChange={({ start, end }) => setForm((current) => (current ? { ...current, startDate: start, endDate: end } : current))}
             />
           </Field>
@@ -290,4 +292,16 @@ export default function AbsencesPage() {
       )}
     </Page>
   )
+}
+
+/** Explica de dónde salen los días y hasta cuándo valen (regla del 2026-12-09). */
+function balanceNote(balance: VacationBalance, today: string): string {
+  const next = `Los siguientes ${balance.next.days} días llegan el ${formatDate(balance.next.date)}.`
+  if (balance.entitlement === 0) {
+    return `Durante tu primer año aún no tienes días de vacaciones: los primeros ${balance.next.days} llegan el ${formatDate(balance.next.date)}, al cumplir un año.`
+  }
+  if (today > balance.legalUntil) {
+    return `Año de servicio ${balance.number}. Tus ${balance.entitlement} días de este año se podían usar hasta el ${formatDate(balance.legalUntil)}. ${next}`
+  }
+  return `Año de servicio ${balance.number}. Tus ${balance.entitlement} días se usan hasta el ${formatDate(balance.legalUntil)}; los que no uses caducan. ${next}`
 }

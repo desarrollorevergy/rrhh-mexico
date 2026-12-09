@@ -39,7 +39,7 @@ describe.skipIf(!db)('Revisión de ausencias: supervisor y RRHH', () => {
   const service = createAbsenceService({ db: dbConfig, approvals, now: clock })
   const review = createAbsenceReviewService({ db: dbConfig, approvals, now: clock })
 
-  let workerId = 0 // con supervisor; ingreso 2026-03-10 (12 días)
+  let workerId = 0 // con supervisor; ingreso 2025-08-10 (año de servicio 2: 12 días)
   let lonerId = 0 // sin supervisor: va directo a RRHH
   let newcomerId = 0 // sin fecha de ingreso
   let boss: Actor
@@ -70,8 +70,8 @@ describe.skipIf(!db)('Revisión de ausencias: supervisor y RRHH', () => {
       ).recordset[0]!.id
     const bossId = await insert('jefe', '2019-03-04', null)
     const otherBossId = await insert('otrojefe', '2019-03-04', null)
-    workerId = await insert('tec', '2026-03-10', bossId)
-    lonerId = await insert('solo', '2026-03-10', null)
+    workerId = await insert('tec', '2025-08-10', bossId)
+    lonerId = await insert('solo', '2025-08-10', null)
     newcomerId = await insert('nuevo', null, bossId)
 
     boss = { employeeId: bossId, roles: ['colaborador', 'supervisor'] }
@@ -101,8 +101,8 @@ describe.skipIf(!db)('Revisión de ausencias: supervisor y RRHH', () => {
   })
 
   it('cada uno ve lo que le corresponde y solo decide en su paso', async () => {
-    const team = await service.create(workerId, vacation('2026-11-23', '2026-11-25'), MX)
-    const direct = await service.create(lonerId, vacation('2026-11-23', '2026-11-24'), MX)
+    const team = await service.create(workerId, vacation('2026-11-23', '2026-11-28'), MX)
+    const direct = await service.create(lonerId, vacation('2026-11-23', '2026-11-28'), MX)
 
     // El supervisor ve a su equipo directo; otro supervisor y un colaborador, nada de esto.
     expect(await idsOf(boss)).toEqual([team.id])
@@ -110,7 +110,7 @@ describe.skipIf(!db)('Revisión de ausencias: supervisor y RRHH', () => {
     expect(await idsOf(worker)).toEqual([])
     expect(await find(boss, team.id)).toMatchObject({
       employeeName: `tec ${tag}`,
-      days: 3,
+      days: 6,
       status: 'pending_supervisor',
       canDecide: true,
       canCancelApproved: false,
@@ -132,7 +132,7 @@ describe.skipIf(!db)('Revisión de ausencias: supervisor y RRHH', () => {
     expect(await review.decide(boss, team.id, 'approve')).toMatchObject({ status: 'pending_hr', canDecide: false })
     expect(await review.decide(hr, team.id, 'approve')).toMatchObject({ status: 'approved', canCancelApproved: true })
     await expect(review.decide(hr, team.id, 'approve')).rejects.toMatchObject({ status: 409 })
-    expect(await balanceOf(workerId)).toMatchObject({ used: 3, available: 9 })
+    expect(await balanceOf(workerId)).toMatchObject({ used: 6, available: 6 })
 
     // Rechazo de RRHH con motivo.
     expect(await review.decide(hr, direct.id, 'reject', 'Sin cobertura en esas fechas')).toMatchObject({
@@ -156,7 +156,7 @@ describe.skipIf(!db)('Revisión de ausencias: supervisor y RRHH', () => {
 
     // Ya cancelada, y una que nunca se aprobó.
     await expect(review.cancelApproved(hr, approved.id, 'Otra vez')).rejects.toMatchObject({ status: 409 })
-    const pending = await service.create(workerId, vacation('2026-12-01', '2026-12-01'), MX)
+    const pending = await service.create(workerId, vacation('2026-12-01', '2026-12-07'), MX)
     await expect(review.cancelApproved(hr, pending.id, 'Aún pendiente')).rejects.toMatchObject({ status: 409 })
   })
 
@@ -170,23 +170,23 @@ describe.skipIf(!db)('Revisión de ausencias: supervisor y RRHH', () => {
 
     const balances = await review.balances(hr, MX)
     const mine = balances.find((item) => item.employeeId === workerId)
-    // 12 del año − 4 del ajuste − 1 día en trámite de la prueba anterior.
-    expect(mine?.balance).toMatchObject({ number: 1, entitlement: 12, adjustment: -4, reserved: 1, available: 7 })
+    // 12 del año − 4 del ajuste − 6 días en trámite de la prueba anterior.
+    expect(mine?.balance).toMatchObject({ number: 2, entitlement: 12, adjustment: -4, reserved: 6, available: 2 })
     expect(mine?.adjustments).toHaveLength(1)
     expect(mine?.adjustments[0]).toMatchObject({ days: -4, reason: 'Días tomados antes del sistema', byName: 'RRHH de Prueba' })
     expect(balances.find((item) => item.employeeId === newcomerId)).toMatchObject({ hireDate: null, balance: null })
 
     // El colaborador ve el mismo saldo.
-    expect(await balanceOf(workerId)).toMatchObject({ adjustment: -4, available: 7 })
+    expect(await balanceOf(workerId)).toMatchObject({ adjustment: -4, available: 2 })
   })
 
   it('quien decide ve el saldo que quedará y quién más del equipo falta esos días', async () => {
     // Pendientes del mismo responsable que coinciden el 1 de diciembre: las vacaciones de la prueba
-    // anterior (1 día) y una incapacidad del compañero.
+    // anterior (6 días) y una incapacidad del compañero.
     const sick = await service.create(newcomerId, { type: 'sick_leave', startDate: '2026-12-01', endDate: '2026-12-02', comment: null }, MX)
     const items = await review.list(boss)
     const vacationItem = items.find((item) => item.employeeId === workerId && item.status === 'pending_supervisor')!
-    expect(vacationItem.balance).toEqual({ available: 7, entitlement: 8 })
+    expect(vacationItem.balance).toEqual({ available: 2, entitlement: 8 })
     expect(vacationItem.overlaps).toEqual([
       { employeeName: `nuevo ${tag}`, type: 'sick_leave', startDate: '2026-12-01', endDate: '2026-12-02', status: 'pending' },
     ])
