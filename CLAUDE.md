@@ -49,7 +49,7 @@ El módulo «Incremento Salarial / Puesto» del documento funcional **se retiró
 | Base de datos | Azure SQL Database: servidor `rrhh-mexico.database.windows.net`, base `rrhh`, creada el 2026-11-12 con la **oferta gratuita sin servidor** (32 GB y 100 000 s de núcleo al mes; al agotarse se pausa hasta el mes siguiente, sin cobro), usuario de aplicación `rrhh_app`. Aún no probada con la app desplegada. En local: **SQL Server 2025 Developer instalado en Windows** (sin Docker), base `rrhh`, usuario de SQL `rrhh_app`. Librería: `mssql`. Scripts SQL versionados en `db/migrations/` |
 | Archivos | Azure Blob Storage (más adelante) |
 | Correo | Microsoft Graph desde un buzón compartido (más adelante) |
-| Hosting | Azure App Service Linux **`rrhh-mexico`** (grupo de recursos `rrhh-mexico_group`), Node 24 LTS, plan Básico **B1**, región **West US 3** |
+| Hosting | Azure App Service Linux **`rrhh-mexico`** (grupo de recursos `rrhh-mexico_group`), Node 24 LTS, plan Básico **B1**, región **West US 3**; **Always On** activo desde el 2026-12-15 (la app no se descarga sin uso) |
 | Procesos programados | Azure Functions con temporizador (más adelante: consolidado semanal, envío de nóminas) |
 | Pruebas | Vitest para lógica de negocio (sobre todo cálculo de horas) |
 
