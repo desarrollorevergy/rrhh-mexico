@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ApiError, apiGet, getDevUser, NetworkError, setDevUser } from '../api/client.ts'
+import { ApiError, apiGet, getDevUser, isSigningIn, NetworkError, setDevUser, signInUrl } from '../api/client.ts'
 import { AuthContext, type CurrentUser } from './authContext.ts'
 
 const CACHED_USER_KEY = 'auth.me'
@@ -22,11 +22,24 @@ function rememberUser(user: CurrentUser): void {
   }
 }
 
-type State = { status: 'loading' } | { status: 'ready'; user: CurrentUser } | { status: 'error' }
+type State =
+  | { status: 'loading' }
+  | { status: 'ready'; user: CurrentUser }
+  | { status: 'error'; reason: 'session' | 'server' }
+
+/** Tras esto sin respuesta se avisa de que el servidor está arrancando. */
+const SLOW_MS = 4000
 
 // Carga el usuario al arrancar. La app no se muestra hasta saber quién es.
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ status: 'loading' })
+  const [slow, setSlow] = useState(false)
+
+  useEffect(() => {
+    if (state.status !== 'loading') return
+    const timer = setTimeout(() => setSlow(true), SLOW_MS)
+    return () => clearTimeout(timer)
+  }, [state.status])
 
   useEffect(() => {
     let cancelled = false
@@ -44,9 +57,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           window.location.reload()
           return
         }
+        // La sesión caducó y ya se está volviendo a iniciar: se sigue esperando.
+        if (isSigningIn()) return
         // Sin red: se entra con el usuario de la última vez, para poder fichar sin conexión.
         const remembered = error instanceof NetworkError ? cachedUser() : null
-        setState(remembered ? { status: 'ready', user: remembered } : { status: 'error' })
+        if (remembered) {
+          setState({ status: 'ready', user: remembered })
+          return
+        }
+        const sessionExpired = error instanceof ApiError && error.status === 401
+        setState({ status: 'error', reason: sessionExpired ? 'session' : 'server' })
       })
 
     return () => {
@@ -55,25 +75,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   if (state.status === 'loading') {
-    return <div className="h-dvh bg-bg" aria-busy="true" />
+    return (
+      <div className="flex h-dvh items-center justify-center bg-bg px-6 text-center" aria-busy="true">
+        {slow && (
+          <p className="max-w-sm text-sm text-muted" role="status">
+            Conectando con el servidor… Si nadie lo ha usado en un rato, puede tardar hasta un minuto.
+          </p>
+        )}
+      </div>
+    )
   }
 
   if (state.status === 'error') {
     return (
       <div className="flex h-dvh flex-col items-center justify-center gap-4 bg-bg px-6 text-center text-text">
-        <h1 className="text-xl font-bold">No se pudo cargar tu sesión</h1>
+        <h1 className="text-xl font-bold">
+          {state.reason === 'session' ? 'Tu sesión ha caducado' : 'No se pudo conectar con el servidor'}
+        </h1>
         <p className="max-w-sm text-sm text-muted">
           {import.meta.env.DEV
             ? 'Comprueba que la API está arrancada (cd api; npm run dev) y que api/.env tiene DEV_AUTH=true.'
-            : 'Puede que tu sesión haya caducado o que no tengas conexión.'}
+            : state.reason === 'session'
+              ? 'Vuelve a entrar con tu cuenta de Microsoft.'
+              : 'Puede que no tengas conexión o que el servidor esté arrancando. Inténtalo de nuevo en un momento.'}
         </p>
         <button
           type="button"
-          // Recargar la página completa hace que App Service pida iniciar sesión de nuevo.
-          onClick={() => window.location.reload()}
+          onClick={() =>
+            state.reason === 'session' && !import.meta.env.DEV
+              ? window.location.assign(signInUrl())
+              : window.location.reload()
+          }
           className="h-11 cursor-pointer rounded-control bg-primary px-5 font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
-          Volver a entrar
+          {state.reason === 'session' ? 'Volver a entrar' : 'Reintentar'}
         </button>
       </div>
     )
