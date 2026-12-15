@@ -5,6 +5,7 @@ import {
   CalendarPlus,
   CalendarDays,
   CalendarOff,
+  CalendarRange,
   CircleDollarSign,
   ClipboardCheck,
   Clock,
@@ -74,7 +75,7 @@ export interface ModuleShortcut {
 }
 
 export interface AppModule {
-  /** Número del módulo en CLAUDE.md («01»…«10»); las pantallas de configuración usan «cfg-…». */
+  /** Número del módulo en CLAUDE.md («01»…«10»); las pantallas de configuración usan «cfg-…» y las de consulta general su nombre («calendario»). */
   num: string
   group: ModuleGroup
   title: string
@@ -154,6 +155,16 @@ export function isModuleAvailable(module: AppModule, user: { roles: Role[]; hasD
 
 // Catálogo de los 10 módulos (numeración de CLAUDE.md) y las pantallas de configuración.
 export const MODULES: AppModule[] = [
+  {
+    num: 'calendario',
+    group: 'personal',
+    title: 'Calendario',
+    description: 'Pagos de nómina, cortes de incidencias, festivos y fechas de RRHH.',
+    icon: CalendarRange,
+    path: '/calendario',
+    available: true,
+    // Lo ven todos; RRHH añade y edita fechas desde la misma pantalla (decisión del usuario, 2026-12-15).
+  },
   {
     num: '01',
     group: 'personal',

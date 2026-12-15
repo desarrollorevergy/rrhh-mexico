@@ -11,6 +11,7 @@ const AbsencesLayout = lazy(() => import('./pages/absences/AbsencesLayout.tsx'))
 const AbsenceReviewPage = lazy(() => import('./pages/absences/ReviewPage.tsx'))
 const AbsenceBalancesPage = lazy(() => import('./pages/absences/BalancesPage.tsx'))
 const AbsencesPage = lazy(() => import('./pages/absences/AbsencesPage.tsx'))
+const CalendarPage = lazy(() => import('./pages/calendar/CalendarPage.tsx'))
 const ComplaintsPage = lazy(() => import('./pages/complaints/ComplaintsPage.tsx'))
 const ComplaintDetailPage = lazy(() => import('./pages/complaints/ComplaintDetailPage.tsx'))
 const PublicComplaintsPage = lazy(() => import('./pages/complaints/PublicComplaintsPage.tsx'))
@@ -141,6 +142,14 @@ function AuthenticatedApp() {
             <Route path=":id" element={<ProfileDetailPage />} />
             <Route path=":id/editar" element={<ProfileFormPage />} />
           </Route>
+          <Route
+            path="calendario"
+            element={
+              <Suspense fallback={<PageSkeleton />}>
+                <CalendarPage />
+              </Suspense>
+            }
+          />
           <Route
             path="configuracion/festivos"
             element={

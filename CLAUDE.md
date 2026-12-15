@@ -475,6 +475,30 @@ También quedan pendientes los avisos por correo (supervisor, RRHH y colaborador
 - **Despliegue en Azure (Easy Auth):** al publicar en `main`, excluir en App Service las rutas públicas del buzón (junto con `/api/sync/fichajes`, `/assets/*` y archivos públicos necesarios para cargar `/buzon-anonimo` sin redirección 302):
   `az webapp auth update --resource-group rrhh-mexico_group --name rrhh-mexico --excluded-paths '["/api/sync/fichajes","/buzon-anonimo","/api/public/complaints*","/assets/*","/favicon.png","/manifest.webmanifest","/icons/*"]'`
 
+## Inicio ampliado: calendario, comunicados, documentos y directorio (en curso desde el 2026-12-15)
+
+Petición del usuario: además de «Pendiente de ti» y «Accesos rápidos», el inicio muestra un calendario (pagos de nómina, festivos y fechas importantes), comunicados y avisos, formatos y políticas, y un directorio con preguntas frecuentes, adaptado al diseño del portal (sin pestañas: cada parte tiene su página en «Mi espacio» y un resumen en el inicio).
+
+### Reglas confirmadas (2026-12-15)
+
+- **Fechas del calendario:** las registra **RRHH** a mano (pago de nómina, corte de incidencias, evento); sin reglas automáticas de quincenas. Los festivos salen de Configuración → Festivos.
+- **Comunicados, formatos y políticas:** los publica **solo RRHH**; los ven todos. Documentos como enlaces hasta tener Azure Blob.
+- **Directorio:** datos laborales de los empleados **activos**: nombre, puesto, departamento, correo y teléfono de empresa y responsable. Nada personal (LFPDPPP).
+- **«Consultas»:** **preguntas frecuentes** que publica RRHH, con buscador.
+
+### Cómo está implementado
+
+- **Calendario (etapa 1, hecha el 2026-12-15):** migración `020_calendar_events.sql` (`calendar_events`; `created_by` con `ON DELETE SET NULL` para que las cargas de datos que borran empleados no fallen ni se lleven el calendario). API `/api/calendar` (`api/src/calendar/`): `GET ?from&to` (fechas de RRHH y festivos, máximo un año; el «hoy» lo pone el dispositivo) para todos; `POST /events`, `PUT|DELETE /events/:id` solo RRHH. Front: `/calendario` (`web/src/pages/calendar/`, módulo `calendario` en «Mi espacio»): mes de lunes a domingo (etiquetas en escritorio, puntos en móvil), próximo pago destacado con el degradado de marca y agenda del mes o del día elegido; RRHH añade fechas con el botón o eligiendo un día y edita o elimina desde la agenda. Inicio: bloque «Calendario» (`web/src/pages/home/CalendarSummary.tsx`) con el próximo pago y las 4 siguientes fechas. Colores: pago verde (`success`), corte morado (`special`), festivo azul (`accent`), evento ámbar (`warning`).
+- **Aplicado sin confirmar expresamente:** una fecha es de un solo día; los festivos no se editan desde el calendario; el próximo pago se busca en los 120 días siguientes.
+- **De paso (2026-12-15):** toda respuesta de `/api` lleva `Cache-Control: no-store` (el navegador reutilizaba respuestas viejas de la misma URL) y `Dialog` admite `noValidate` para marcar los campos que faltan con el estilo del sistema.
+
+### Etapas
+
+1. Calendario — **hecha el 2026-12-15**, con pruebas; probada en el navegador (alta, validación, edición, borrado, inicio y móvil).
+2. Comunicados y avisos.
+3. Formatos y políticas.
+4. Directorio y preguntas frecuentes.
+
 ## Dudas pendientes (no decidir sin confirmar)
 
 Las dudas 1 a 7 y la 10 (sábado, umbral de extra, festivos, fichaje olvidado, ubicación, medianoche, sin conexión y redondeo) quedaron resueltas el 2026-11-12; están en la sección del módulo 01. La 8 (rol SuperAdmin) se resolvió el 2026-11-13 con el rol Administrador. La 9 (identificación del empleado) se resolvió el 2026-11-13: enlace por correo. La 11 (aprobar la propia solicitud) también: sí se puede con el rol aprobador (ver «Motor de aprobaciones»). Se conserva la numeración. No quedan dudas abiertas.

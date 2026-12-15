@@ -30,6 +30,7 @@ export function Dialog({
   busy = false,
   confirmDisabled = false,
   error,
+  noValidate = false,
   onConfirm,
   onClose,
   children,
@@ -46,6 +47,11 @@ export function Dialog({
   confirmDisabled?: boolean
   /** Error de la acción, mostrado sobre los botones. */
   error?: string | null
+  /**
+   * La ventana valida sus campos ella misma (marca los que faltan con `error` en su Field, como los
+   * formularios de página) en lugar de mostrar el aviso nativo del navegador.
+   */
+  noValidate?: boolean
   onConfirm?: () => void
   onClose: () => void
   /** Campos del formulario o contenido adicional. */
@@ -86,7 +92,7 @@ export function Dialog({
       {/* Desplaza el formulario, no la ventana: así una lista flotante puede salir del borde
           de la ventana sin crear una barra de desplazamiento. */}
       <UNSAFE_PortalProvider getContainer={() => ref.current}>
-      <form onSubmit={submit} className="min-h-0 overflow-y-auto rounded-[inherit]">
+      <form onSubmit={submit} noValidate={noValidate} className="min-h-0 overflow-y-auto rounded-[inherit]">
         <div className="flex gap-3 p-5">
           {tone === 'danger' && (
             <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger-ink">

@@ -21,6 +21,8 @@ import { createTeamService } from './timesheet/team.js'
 import { syncRouter } from './sync/routes.js'
 import { hiringRouter } from './hiring/routes.js'
 import { createHiringService } from './hiring/service.js'
+import { calendarRouter } from './calendar/routes.js'
+import { createCalendarService } from './calendar/service.js'
 import { onboardingRouter } from './onboarding/routes.js'
 import { createOnboardingService } from './onboarding/service.js'
 import { jobProfilesRouter } from './profiles/routes.js'
@@ -59,6 +61,13 @@ export function createApp(options: AppOptions = {}): Express {
 
   app.disable('x-powered-by')
   app.use(express.json())
+
+  // Las respuestas de la API no se guardan en la caché del navegador: son datos que cambian y, a
+  // menudo, personales. Sin esto el navegador podía reutilizar una respuesta vieja de la misma URL.
+  app.use('/api', (_req, res, next) => {
+    res.set('Cache-Control', 'no-store')
+    next()
+  })
 
   // Pública: la usa la comprobación de estado de App Service.
   app.get('/api/health', (_req, res) => {
@@ -143,6 +152,7 @@ export function createApp(options: AppOptions = {}): Express {
     app.use('/api/hiring', hiringRouter(config.db, createHiringService({ db: config.db, approvals })))
     app.use('/api/job-profiles', jobProfilesRouter(createJobProfileService(config.db)))
     app.use('/api/onboarding', onboardingRouter(createOnboardingService(config.db)))
+    app.use('/api/calendar', calendarRouter(createCalendarService(config.db)))
     app.use('/api/terminations', terminationsRouter(config.db, createTerminationService({ db: config.db, approvals })))
     if (complaints) app.use('/api/complaints', complaintsRouter(complaints))
     app.use('/api/approvals', approvalsRouter(config, config.db, approvals))

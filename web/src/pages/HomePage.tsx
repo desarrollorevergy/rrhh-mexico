@@ -14,6 +14,7 @@ import {
 } from '../navigation/modules.ts'
 import { useSite } from '../site/sites.ts'
 import { Alert, Badge, CARD, cx, Page, PageHeader, Skeleton } from '../ui/index.ts'
+import { CalendarSummary } from './home/CalendarSummary.tsx'
 import { BrandIcon, Tile } from './home/Tile.tsx'
 import { usePendingWork, type PendingWork } from './home/usePendingWork.ts'
 
@@ -29,7 +30,8 @@ const SECTION_TITLE = 'text-overline text-secondary uppercase'
  * Inicio, en este orden:
  *   1. «Pendiente de ti»: bandejas con trabajo esperando (solo quien decide algo).
  *   2. «Accesos rápidos»: tareas frecuentes que inicia uno (fichar, pedir vacante…), de modules.ts.
- *   3. «Módulos», por grupos: solo en móvil y tableta (<1024 px). En escritorio la barra lateral ya
+ *   3. «Calendario»: próximo pago de nómina y siguientes fechas (pagos, cortes, festivos, eventos).
+ *   4. «Módulos», por grupos: solo en móvil y tableta (<1024 px). En escritorio la barra lateral ya
  *      lista los módulos y repetirlos aquí solo alargaría la pantalla.
  */
 function Dashboard({ siteName }: { siteName: string }) {
@@ -95,6 +97,8 @@ function Dashboard({ siteName }: { siteName: string }) {
           </ul>
         </section>
       )}
+
+      {user.hasDatabase && <CalendarSummary titleClass={SECTION_TITLE} />}
 
       {groups.map((group) => (
         <section key={group.id} aria-labelledby={`modules-${group.id}`} className="flex flex-col gap-3 lg:hidden">
