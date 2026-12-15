@@ -53,17 +53,19 @@ export interface ModuleSection {
 
 /**
  * Grupo de la navegación. Se ordena por para quién es el trabajo:
- *   personal: lo que cada colaborador usa para sí (fichar, vacaciones, su ficha, su perfil, el buzón).
+ *   personal: lo que cada colaborador usa para sí (fichar, vacaciones, su ficha, su perfil, comunicados…).
  *   gestion: procesos que lleva RRHH con responsables y otras áreas.
  *   config: catálogos compartidos por varios módulos (festivos).
+ *   ayuda: a dónde acudir con una duda o un problema: directorio, preguntas frecuentes y buzón (decisión del usuario, 2026-12-15).
  */
-export type ModuleGroup = 'personal' | 'gestion' | 'config'
+export type ModuleGroup = 'personal' | 'gestion' | 'config' | 'ayuda'
 
 export const MODULE_GROUPS: { id: ModuleGroup; label: string }[] = [
   { id: 'personal', label: 'Mi espacio' },
   { id: 'gestion', label: 'Gestión de personal' },
   // Catálogos que mantiene un área y usan varios módulos (festivos; más adelante, analíticas).
   { id: 'config', label: 'Configuración' },
+  { id: 'ayuda', label: 'Ayuda' },
 ]
 
 /**
@@ -192,7 +194,7 @@ export const MODULES: AppModule[] = [
   },
   {
     num: 'directorio',
-    group: 'personal',
+    group: 'ayuda',
     title: 'Directorio',
     description: 'Contacto de empresa de los colaboradores.',
     icon: BookUser,
@@ -202,7 +204,7 @@ export const MODULES: AppModule[] = [
   },
   {
     num: 'preguntas',
-    group: 'personal',
+    group: 'ayuda',
     title: 'Preguntas frecuentes',
     description: 'Respuestas de RRHH a las dudas más comunes.',
     icon: CircleHelp,
@@ -360,7 +362,7 @@ export const MODULES: AppModule[] = [
   },
   {
     num: '10',
-    group: 'personal',
+    group: 'ayuda',
     title: 'Buzón de Quejas',
     description: 'Canal confidencial y anónimo para quejas y sugerencias.',
     icon: MessageSquare,
