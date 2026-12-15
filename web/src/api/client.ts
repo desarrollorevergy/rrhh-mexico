@@ -40,6 +40,42 @@ export function setViewAsRole(role: string | null): void {
   }
 }
 
+const SIGN_IN_KEY = 'auth.signInAt'
+/** Si se volvió a iniciar sesión hace menos de esto y sigue sin sesión, no se insiste (evita un bucle). */
+const SIGN_IN_GAP_MS = 60_000
+
+let signingIn = false
+
+/** Ya se está yendo a iniciar sesión: la pantalla no debe mostrar el error mientras tanto. */
+export function isSigningIn(): boolean {
+  return signingIn
+}
+
+/** Dirección del inicio de sesión de App Service que vuelve a la pantalla actual. */
+export function signInUrl(): string {
+  const back = window.location.pathname + window.location.search + window.location.hash
+  return `/.auth/login/aad?post_login_redirect_uri=${encodeURIComponent(back)}`
+}
+
+/**
+ * La sesión de App Service (Easy Auth) caducó: se vuelve a iniciar sesión con Microsoft y se
+ * regresa a la misma pantalla. Con la cuenta de Microsoft 365 ya abierta no pide nada.
+ * Devuelve false si no lo intenta (en desarrollo o si acaba de intentarlo).
+ */
+export function signInAgain(): boolean {
+  if (import.meta.env.DEV) return false
+  try {
+    const last = Number(sessionStorage.getItem(SIGN_IN_KEY) ?? 0)
+    if (Date.now() - last < SIGN_IN_GAP_MS) return false
+    sessionStorage.setItem(SIGN_IN_KEY, String(Date.now()))
+  } catch {
+    return false
+  }
+  signingIn = true
+  window.location.assign(signInUrl())
+  return true
+}
+
 export class ApiError extends Error {
   status: number
 
@@ -123,7 +159,12 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
   } catch {
     throw new NetworkError()
   }
-  if (res.type === 'opaqueredirect') throw new ApiError(401, 'Tu sesión ha caducado. Vuelve a entrar.')
+  if (res.type === 'opaqueredirect') {
+    // Al leer datos se vuelve a iniciar sesión sin preguntar. Al guardar no: el fichaje necesita
+    // el error para quedarse en el dispositivo y subirse después.
+    if (method === 'GET') signInAgain()
+    throw new ApiError(401, 'Tu sesión ha caducado. Vuelve a entrar.')
+  }
   if (!res.ok) {
     let message = `Error ${res.status}`
     try {
