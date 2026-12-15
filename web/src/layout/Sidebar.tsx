@@ -37,7 +37,7 @@ export function Sidebar() {
       )}
     >
       {/* Barra fina y con hueco reservado: al aparecer no estrecha el menú ni corta los nombres. */}
-      <div className="flex-1 overflow-y-auto [scrollbar-gutter:stable] [scrollbar-width:thin]">
+      <div className="flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <NavTree collapsed={collapsed} />
       </div>
       <div className="border-t border-border p-1.5">

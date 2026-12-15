@@ -192,6 +192,18 @@ export const MODULES: AppModule[] = [
     available: true,
     // Los publica solo RRHH (enlaces de SharePoint u OneDrive) y los ven todos (decisión del usuario, 2026-12-15).
   },
+  // «Ayuda» va en orden alfabético (decisión del usuario, 2026-12-15): Buzón, Directorio, Preguntas frecuentes.
+  {
+    num: '10',
+    group: 'ayuda',
+    title: 'Buzón de Quejas',
+    description: 'Canal confidencial y anónimo para quejas y sugerencias.',
+    icon: MessageSquare,
+    path: '/buzon',
+    available: true,
+    // El formulario anónimo es una página pública (sin sesión), fuera de la carcasa.
+    shortcuts: [{ label: 'Enviar queja o sugerencia', to: '/buzon-anonimo', icon: MessageSquarePlus }],
+  },
   {
     num: 'directorio',
     group: 'ayuda',
@@ -359,17 +371,6 @@ export const MODULES: AppModule[] = [
       { to: '/perfiles/catalogo', label: 'Catálogo', icon: BookOpen, roles: ['rrhh', 'supervisor', 'direccion'], entryFor: ['rrhh', 'supervisor', 'direccion'] },
     ],
     shortcuts: [{ label: 'Mi perfil de puesto', to: '/perfiles/mi-perfil', icon: BriefcaseBusiness }],
-  },
-  {
-    num: '10',
-    group: 'ayuda',
-    title: 'Buzón de Quejas',
-    description: 'Canal confidencial y anónimo para quejas y sugerencias.',
-    icon: MessageSquare,
-    path: '/buzon',
-    available: true,
-    // El formulario anónimo es una página pública (sin sesión), fuera de la carcasa.
-    shortcuts: [{ label: 'Enviar queja o sugerencia', to: '/buzon-anonimo', icon: MessageSquarePlus }],
   },
   {
     num: 'cfg-festivos',
