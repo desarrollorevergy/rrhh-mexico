@@ -15,6 +15,7 @@ import {
   GraduationCap,
   IdCard,
   Laptop,
+  FolderOpen,
   LogOut,
   Megaphone,
   MessageSquare,
@@ -176,6 +177,16 @@ export const MODULES: AppModule[] = [
     available: true,
     // Los publica solo RRHH y los ven todos (decisión del usuario, 2026-12-15).
     shortcuts: [{ label: 'Publicar comunicado', to: '/comunicados/nuevo', icon: Megaphone, roles: ['rrhh'] }],
+  },
+  {
+    num: 'documentos',
+    group: 'personal',
+    title: 'Formatos y políticas',
+    description: 'Formatos para llenar y políticas de la empresa.',
+    icon: FolderOpen,
+    path: '/documentos',
+    available: true,
+    // Los publica solo RRHH (enlaces de SharePoint u OneDrive) y los ven todos (decisión del usuario, 2026-12-15).
   },
   {
     num: '01',

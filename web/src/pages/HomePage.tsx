@@ -101,7 +101,7 @@ function Dashboard({ siteName }: { siteName: string }) {
       )}
 
       {user.hasDatabase && (
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-6">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-6">
           <CalendarSummary titleClass={SECTION_TITLE} />
           <AnnouncementsSummary titleClass={SECTION_TITLE} />
         </div>

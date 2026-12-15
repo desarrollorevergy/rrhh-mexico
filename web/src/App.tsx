@@ -14,6 +14,7 @@ const AbsencesPage = lazy(() => import('./pages/absences/AbsencesPage.tsx'))
 const AnnouncementsPage = lazy(() => import('./pages/announcements/AnnouncementsPage.tsx'))
 const AnnouncementDetailPage = lazy(() => import('./pages/announcements/AnnouncementDetailPage.tsx'))
 const AnnouncementFormPage = lazy(() => import('./pages/announcements/AnnouncementFormPage.tsx'))
+const DocumentsPage = lazy(() => import('./pages/documents/DocumentsPage.tsx'))
 const CalendarPage = lazy(() => import('./pages/calendar/CalendarPage.tsx'))
 const ComplaintsPage = lazy(() => import('./pages/complaints/ComplaintsPage.tsx'))
 const ComplaintDetailPage = lazy(() => import('./pages/complaints/ComplaintDetailPage.tsx'))
@@ -174,6 +175,14 @@ function AuthenticatedApp() {
             element={
               <Suspense fallback={<PageSkeleton />}>
                 <AnnouncementFormPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="documentos"
+            element={
+              <Suspense fallback={<PageSkeleton />}>
+                <DocumentsPage />
               </Suspense>
             }
           />
