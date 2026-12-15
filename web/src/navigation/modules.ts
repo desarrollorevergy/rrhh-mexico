@@ -15,6 +15,8 @@ import {
   GraduationCap,
   IdCard,
   Laptop,
+  BookUser,
+  CircleHelp,
   FolderOpen,
   LogOut,
   Megaphone,
@@ -187,6 +189,26 @@ export const MODULES: AppModule[] = [
     path: '/documentos',
     available: true,
     // Los publica solo RRHH (enlaces de SharePoint u OneDrive) y los ven todos (decisión del usuario, 2026-12-15).
+  },
+  {
+    num: 'directorio',
+    group: 'personal',
+    title: 'Directorio',
+    description: 'Contacto de empresa de los colaboradores.',
+    icon: BookUser,
+    path: '/directorio',
+    available: true,
+    // Solo datos laborales de los activos; nada personal (decisión del usuario, 2026-12-15).
+  },
+  {
+    num: 'preguntas',
+    group: 'personal',
+    title: 'Preguntas frecuentes',
+    description: 'Respuestas de RRHH a las dudas más comunes.',
+    icon: CircleHelp,
+    path: '/preguntas',
+    available: true,
+    // Las publica RRHH y las consultan todos con un buscador (decisión del usuario, 2026-12-15).
   },
   {
     num: '01',

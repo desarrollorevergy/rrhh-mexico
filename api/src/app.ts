@@ -24,7 +24,11 @@ import { createHiringService } from './hiring/service.js'
 import { announcementsRouter } from './announcements/routes.js'
 import { createAnnouncementService } from './announcements/service.js'
 import { calendarRouter } from './calendar/routes.js'
+import { directoryRouter } from './directory/routes.js'
+import { createDirectoryService } from './directory/service.js'
 import { documentsRouter } from './documents/routes.js'
+import { faqsRouter } from './faqs/routes.js'
+import { createFaqService } from './faqs/service.js'
 import { createDocumentService } from './documents/service.js'
 import { createCalendarService } from './calendar/service.js'
 import { onboardingRouter } from './onboarding/routes.js'
@@ -159,6 +163,8 @@ export function createApp(options: AppOptions = {}): Express {
     app.use('/api/calendar', calendarRouter(createCalendarService(config.db)))
     app.use('/api/announcements', announcementsRouter(createAnnouncementService(config.db)))
     app.use('/api/documents', documentsRouter(createDocumentService(config.db)))
+    app.use('/api/directory', directoryRouter(createDirectoryService(config.db)))
+    app.use('/api/faqs', faqsRouter(createFaqService(config.db)))
     app.use('/api/terminations', terminationsRouter(config.db, createTerminationService({ db: config.db, approvals })))
     if (complaints) app.use('/api/complaints', complaintsRouter(complaints))
     app.use('/api/approvals', approvalsRouter(config, config.db, approvals))
