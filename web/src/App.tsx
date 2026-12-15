@@ -11,6 +11,9 @@ const AbsencesLayout = lazy(() => import('./pages/absences/AbsencesLayout.tsx'))
 const AbsenceReviewPage = lazy(() => import('./pages/absences/ReviewPage.tsx'))
 const AbsenceBalancesPage = lazy(() => import('./pages/absences/BalancesPage.tsx'))
 const AbsencesPage = lazy(() => import('./pages/absences/AbsencesPage.tsx'))
+const AnnouncementsPage = lazy(() => import('./pages/announcements/AnnouncementsPage.tsx'))
+const AnnouncementDetailPage = lazy(() => import('./pages/announcements/AnnouncementDetailPage.tsx'))
+const AnnouncementFormPage = lazy(() => import('./pages/announcements/AnnouncementFormPage.tsx'))
 const CalendarPage = lazy(() => import('./pages/calendar/CalendarPage.tsx'))
 const ComplaintsPage = lazy(() => import('./pages/complaints/ComplaintsPage.tsx'))
 const ComplaintDetailPage = lazy(() => import('./pages/complaints/ComplaintDetailPage.tsx'))
@@ -142,6 +145,38 @@ function AuthenticatedApp() {
             <Route path=":id" element={<ProfileDetailPage />} />
             <Route path=":id/editar" element={<ProfileFormPage />} />
           </Route>
+          <Route
+            path="comunicados"
+            element={
+              <Suspense fallback={<PageSkeleton />}>
+                <AnnouncementsPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="comunicados/nuevo"
+            element={
+              <Suspense fallback={<PageSkeleton />}>
+                <AnnouncementFormPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="comunicados/:id"
+            element={
+              <Suspense fallback={<PageSkeleton />}>
+                <AnnouncementDetailPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="comunicados/:id/editar"
+            element={
+              <Suspense fallback={<PageSkeleton />}>
+                <AnnouncementFormPage />
+              </Suspense>
+            }
+          />
           <Route
             path="calendario"
             element={

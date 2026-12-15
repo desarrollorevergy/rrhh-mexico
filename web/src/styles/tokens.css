@@ -16,6 +16,8 @@
   --color-brand-blue: #456099;
   --color-brand-green: #71a971;
   --color-brand-gray: #393536;
+  /* Verde de marca oscurecido: admite texto blanco (4,9:1). Cabeceras de color, como la de los comunicados. */
+  --color-brand-green-deep: #4c7a55;
 
   /*
    * Paleta corporativa de Revergy, de azul (1) a verde (10). Para identidad: iconos de módulo, avatares,

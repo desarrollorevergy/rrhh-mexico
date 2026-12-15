@@ -16,6 +16,7 @@ import {
   IdCard,
   Laptop,
   LogOut,
+  Megaphone,
   MessageSquare,
   MessageSquarePlus,
   Scale,
@@ -164,6 +165,17 @@ export const MODULES: AppModule[] = [
     path: '/calendario',
     available: true,
     // Lo ven todos; RRHH añade y edita fechas desde la misma pantalla (decisión del usuario, 2026-12-15).
+  },
+  {
+    num: 'comunicados',
+    group: 'personal',
+    title: 'Comunicados',
+    description: 'Avisos y noticias de Recursos Humanos.',
+    icon: Megaphone,
+    path: '/comunicados',
+    available: true,
+    // Los publica solo RRHH y los ven todos (decisión del usuario, 2026-12-15).
+    shortcuts: [{ label: 'Publicar comunicado', to: '/comunicados/nuevo', icon: Megaphone, roles: ['rrhh'] }],
   },
   {
     num: '01',

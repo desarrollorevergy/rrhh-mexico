@@ -58,11 +58,11 @@ export function Legend({ className }: { className?: string }) {
  */
 export function NextPaydayCard({ item, loading, compact = false }: { item: CalendarItem | null; loading: boolean; compact?: boolean }) {
   if (loading) {
-    return <div className={cx(CARD, 'h-36 animate-pulse bg-neutral-soft')} aria-busy="true" />
+    return <div className={cx(CARD, compact ? 'h-[4.5rem]' : 'h-36', 'animate-pulse bg-neutral-soft')} aria-busy="true" />
   }
   if (!item) {
     return (
-      <div className={cx(CARD, 'flex items-start gap-3 p-5 text-sm')}>
+      <div className={cx(CARD, 'flex items-start gap-3 text-sm', compact ? 'px-4 py-3' : 'p-5')}>
         <Banknote size={22} aria-hidden="true" className="shrink-0 text-muted" />
         <div>
           <p className="font-semibold">Próximo pago de nómina</p>
@@ -92,29 +92,50 @@ export function NextPaydayCard({ item, loading, compact = false }: { item: Calen
           </>
         )}
       </div>
-      {item.description && !compact && <p className="mt-2 text-sm opacity-90">{item.description}</p>}
+      {item.description && <p className="mt-2 text-sm opacity-90">{item.description}</p>}
     </>
   )
+  if (compact) {
+    // Inicio: una franja con el pago a la izquierda y la cuenta atrás a la derecha.
+    return (
+      <Link
+        to="/calendario"
+        className="flex items-center gap-4 rounded-card bg-brand-gradient px-4 py-3 text-white shadow-card transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <Banknote size={22} aria-hidden="true" className="shrink-0 opacity-85" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[0.6875rem] font-semibold tracking-wide uppercase opacity-85">Próximo pago de nómina</p>
+          <p className="truncate text-sm font-bold">{item.title}</p>
+          <p className="text-xs opacity-90">{fullDate(item.date)}</p>
+        </div>
+        <div className="shrink-0 border-l border-white/25 pl-4 text-center leading-none">
+          {days === 0 ? (
+            <span className="text-xl font-bold">Hoy</span>
+          ) : (
+            <>
+              <span className="block text-3xl font-bold tabular-nums">{days}</span>
+              <span className="mt-1 block text-[0.6875rem] font-semibold">{days === 1 ? 'día' : 'días'}</span>
+            </>
+          )}
+        </div>
+      </Link>
+    )
+  }
   const classes = 'block rounded-card bg-brand-gradient p-5 text-white shadow-card'
-  return compact ? (
-    <Link to="/calendario" className={cx(classes, 'transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent')}>
-      {body}
-    </Link>
-  ) : (
-    <div className={classes}>{body}</div>
-  )
+  return <div className={classes}>{body}</div>
 }
 
 /** Bloque de fecha de la agenda: día del mes grande y día de la semana. */
-function DateBlock({ date, today }: { date: string; today: boolean }) {
+function DateBlock({ date, today, dense }: { date: string; today: boolean; dense: boolean }) {
   return (
     <span
       className={cx(
-        'flex w-11 shrink-0 flex-col items-center rounded-control py-1 leading-none',
+        'flex shrink-0 flex-col items-center rounded-control py-1 leading-none',
+        dense ? 'w-10' : 'w-11',
         today ? 'bg-accent text-on-primary' : 'bg-bg text-text',
       )}
     >
-      <span className="text-lg font-bold tabular-nums">{fromIso(date).getDate()}</span>
+      <span className={cx('font-bold tabular-nums', dense ? 'text-base' : 'text-lg')}>{fromIso(date).getDate()}</span>
       <span className={cx('mt-0.5 text-[0.6875rem] font-semibold uppercase', today ? 'opacity-90' : 'text-muted')}>{shortWeekday(date)}</span>
     </span>
   )
@@ -122,18 +143,20 @@ function DateBlock({ date, today }: { date: string; today: boolean }) {
 
 /**
  * Agenda: una fila por fecha. Con `onSelect`, las fechas de RRHH se pueden abrir (para editarlas);
- * `showRelative` añade «en 4 días» (inicio).
+ * `showRelative` añade «en 4 días»; `dense` (inicio) junta las filas y omite la descripción.
  */
 export function Agenda({
   items,
   today,
   onSelect,
   showRelative = false,
+  dense = false,
 }: {
   items: CalendarItem[]
   today: string
   onSelect?: (item: CalendarItem) => void
   showRelative?: boolean
+  dense?: boolean
 }) {
   return (
     <ul className="flex flex-col divide-y divide-border">
@@ -142,14 +165,14 @@ export function Agenda({
         const editable = onSelect && item.eventId !== null
         const content = (
           <>
-            <DateBlock date={item.date} today={item.date === today} />
+            <DateBlock date={item.date} today={item.date === today} dense={dense} />
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className={cx('rounded-full px-2 py-px text-[0.6875rem] font-semibold', meta.chip)}>{meta.label}</span>
                 {showRelative && <span className="text-xs text-muted">{relativeDays(item.date, today)}</span>}
               </span>
               <span className="mt-0.5 block text-sm leading-snug font-semibold text-text">{item.title}</span>
-              {item.description && <span className="block text-xs text-muted">{item.description}</span>}
+              {item.description && !dense && <span className="block text-xs text-muted">{item.description}</span>}
             </span>
           </>
         )
@@ -165,7 +188,7 @@ export function Agenda({
                 {content}
               </button>
             ) : (
-              <div className="flex items-start gap-3 px-2 py-2.5">{content}</div>
+              <div className={cx('flex items-start gap-3 px-2', dense ? 'py-1.5' : 'py-2.5')}>{content}</div>
             )}
           </li>
         )
