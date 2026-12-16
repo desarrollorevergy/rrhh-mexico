@@ -22,6 +22,7 @@ import {
   Megaphone,
   MessageSquare,
   MessageSquarePlus,
+  Network,
   Scale,
   UserMinus,
   UserPlus,
@@ -193,7 +194,7 @@ export const MODULES: AppModule[] = [
     available: true,
     // Los publica solo RRHH (enlaces de SharePoint u OneDrive) y los ven todos (decisión del usuario, 2026-12-15).
   },
-  // «Ayuda» va en orden alfabético (decisión del usuario, 2026-12-15): Buzón, Directorio, Preguntas frecuentes.
+  // «Ayuda» va en orden alfabético (decisión del usuario, 2026-12-15): Buzón, Directorio, Organigrama, Preguntas frecuentes.
   {
     num: '10',
     group: 'ayuda',
@@ -214,6 +215,16 @@ export const MODULES: AppModule[] = [
     path: '/directorio',
     available: true,
     // Solo datos laborales de los activos; nada personal (decisión del usuario, 2026-12-15).
+  },
+  {
+    num: 'organigrama',
+    group: 'ayuda',
+    title: 'Organigrama',
+    description: 'Estructura de responsables y cadenas de responsabilidad.',
+    icon: Network,
+    path: '/organigrama',
+    available: true,
+    // Sale del responsable de cada ficha activa; lo ven todos y RRHH lo edita (decisión del usuario, 2026-12-15).
   },
   {
     num: 'preguntas',

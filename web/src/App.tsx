@@ -16,6 +16,7 @@ const AnnouncementDetailPage = lazy(() => import('./pages/announcements/Announce
 const AnnouncementFormPage = lazy(() => import('./pages/announcements/AnnouncementFormPage.tsx'))
 const DocumentsPage = lazy(() => import('./pages/documents/DocumentsPage.tsx'))
 const DirectoryPage = lazy(() => import('./pages/directory/DirectoryPage.tsx'))
+const OrgChartPage = lazy(() => import('./pages/orgchart/OrgChartPage.tsx'))
 const FaqPage = lazy(() => import('./pages/faqs/FaqPage.tsx'))
 const CalendarPage = lazy(() => import('./pages/calendar/CalendarPage.tsx'))
 const ComplaintsPage = lazy(() => import('./pages/complaints/ComplaintsPage.tsx'))
@@ -193,6 +194,14 @@ function AuthenticatedApp() {
             element={
               <Suspense fallback={<PageSkeleton />}>
                 <DirectoryPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="organigrama"
+            element={
+              <Suspense fallback={<PageSkeleton />}>
+                <OrgChartPage />
               </Suspense>
             }
           />
