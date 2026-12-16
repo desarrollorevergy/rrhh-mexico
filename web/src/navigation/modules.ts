@@ -5,6 +5,7 @@ import {
   CalendarPlus,
   CalendarDays,
   CalendarOff,
+  CalendarRange,
   CircleDollarSign,
   ClipboardCheck,
   Clock,
@@ -14,9 +15,14 @@ import {
   GraduationCap,
   IdCard,
   Laptop,
+  BookUser,
+  CircleHelp,
+  FolderOpen,
   LogOut,
+  Megaphone,
   MessageSquare,
   MessageSquarePlus,
+  Network,
   Scale,
   UserMinus,
   UserPlus,
@@ -48,16 +54,19 @@ export interface ModuleSection {
 
 /**
  * Grupo de la navegación. Se ordena por para quién es el trabajo:
- *   personal: lo que cada colaborador usa para sí (fichar, vacaciones, su ficha, su perfil, el buzón).
+ *   personal: lo que cada colaborador usa para sí (fichar, vacaciones, su ficha, su perfil, comunicados…).
  *   gestion: procesos que lleva RRHH con responsables y otras áreas.
  *   config: catálogos compartidos por varios módulos (festivos).
+ *   ayuda: a dónde acudir con una duda o un problema: directorio, preguntas frecuentes y buzón (decisión del usuario, 2026-12-15).
  */
-export type ModuleGroup = 'personal' | 'gestion' | 'config'
+export type ModuleGroup = 'personal' | 'gestion' | 'config' | 'ayuda'
 
 export const MODULE_GROUPS: { id: ModuleGroup; label: string }[] = [
   { id: 'personal', label: 'Mi espacio' },
   { id: 'gestion', label: 'Gestión de personal' },
+  { id: 'ayuda', label: 'Ayuda' },
   // Catálogos que mantiene un área y usan varios módulos (festivos; más adelante, analíticas).
+  // Va al final de la barra (decisión del usuario, 2026-12-15).
   { id: 'config', label: 'Configuración' },
 ]
 
@@ -74,7 +83,7 @@ export interface ModuleShortcut {
 }
 
 export interface AppModule {
-  /** Número del módulo en CLAUDE.md («01»…«10»); las pantallas de configuración usan «cfg-…». */
+  /** Número del módulo en CLAUDE.md («01»…«10»); las pantallas de configuración usan «cfg-…» y las de consulta general su nombre («calendario»). */
   num: string
   group: ModuleGroup
   title: string
@@ -154,6 +163,79 @@ export function isModuleAvailable(module: AppModule, user: { roles: Role[]; hasD
 
 // Catálogo de los 10 módulos (numeración de CLAUDE.md) y las pantallas de configuración.
 export const MODULES: AppModule[] = [
+  {
+    num: 'calendario',
+    group: 'personal',
+    title: 'Calendario',
+    description: 'Pagos de nómina, cortes de incidencias, festivos y fechas de RRHH.',
+    icon: CalendarRange,
+    path: '/calendario',
+    available: true,
+    // Lo ven todos; RRHH añade y edita fechas desde la misma pantalla (decisión del usuario, 2026-12-15).
+  },
+  {
+    num: 'comunicados',
+    group: 'personal',
+    title: 'Comunicados',
+    description: 'Avisos y noticias de Recursos Humanos.',
+    icon: Megaphone,
+    path: '/comunicados',
+    available: true,
+    // Los publica solo RRHH y los ven todos (decisión del usuario, 2026-12-15).
+    shortcuts: [{ label: 'Publicar comunicado', to: '/comunicados/nuevo', icon: Megaphone, roles: ['rrhh'] }],
+  },
+  {
+    num: 'documentos',
+    group: 'personal',
+    title: 'Formatos y políticas',
+    description: 'Formatos para llenar y políticas de la empresa.',
+    icon: FolderOpen,
+    path: '/documentos',
+    available: true,
+    // Los publica solo RRHH (enlaces de SharePoint u OneDrive) y los ven todos (decisión del usuario, 2026-12-15).
+  },
+  // «Ayuda» va en orden alfabético (decisión del usuario, 2026-12-15): Buzón, Directorio, Organigrama, Preguntas frecuentes.
+  {
+    num: '10',
+    group: 'ayuda',
+    title: 'Buzón de Quejas',
+    description: 'Canal confidencial y anónimo para quejas y sugerencias.',
+    icon: MessageSquare,
+    path: '/buzon',
+    available: true,
+    // El formulario anónimo es una página pública (sin sesión), fuera de la carcasa.
+    shortcuts: [{ label: 'Enviar queja o sugerencia', to: '/buzon-anonimo', icon: MessageSquarePlus }],
+  },
+  {
+    num: 'directorio',
+    group: 'ayuda',
+    title: 'Directorio',
+    description: 'Contacto de empresa de los colaboradores.',
+    icon: BookUser,
+    path: '/directorio',
+    available: true,
+    // Solo datos laborales de los activos; nada personal (decisión del usuario, 2026-12-15).
+  },
+  {
+    num: 'organigrama',
+    group: 'ayuda',
+    title: 'Organigrama',
+    description: 'Estructura de responsables y cadenas de responsabilidad.',
+    icon: Network,
+    path: '/organigrama',
+    available: true,
+    // Sale del responsable de cada ficha activa; lo ven todos y RRHH lo edita (decisión del usuario, 2026-12-15).
+  },
+  {
+    num: 'preguntas',
+    group: 'ayuda',
+    title: 'Preguntas frecuentes',
+    description: 'Respuestas de RRHH a las dudas más comunes.',
+    icon: CircleHelp,
+    path: '/preguntas',
+    available: true,
+    // Las publica RRHH y las consultan todos con un buscador (decisión del usuario, 2026-12-15).
+  },
   {
     num: '01',
     group: 'personal',
@@ -301,17 +383,6 @@ export const MODULES: AppModule[] = [
       { to: '/perfiles/catalogo', label: 'Catálogo', icon: BookOpen, roles: ['rrhh', 'supervisor', 'direccion'], entryFor: ['rrhh', 'supervisor', 'direccion'] },
     ],
     shortcuts: [{ label: 'Mi perfil de puesto', to: '/perfiles/mi-perfil', icon: BriefcaseBusiness }],
-  },
-  {
-    num: '10',
-    group: 'personal',
-    title: 'Buzón de Quejas',
-    description: 'Canal confidencial y anónimo para quejas y sugerencias.',
-    icon: MessageSquare,
-    path: '/buzon',
-    available: true,
-    // El formulario anónimo es una página pública (sin sesión), fuera de la carcasa.
-    shortcuts: [{ label: 'Enviar queja o sugerencia', to: '/buzon-anonimo', icon: MessageSquarePlus }],
   },
   {
     num: 'cfg-festivos',

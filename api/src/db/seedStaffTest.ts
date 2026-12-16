@@ -2,13 +2,21 @@ import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import sql from 'mssql'
 import { createAbsenceReviewService } from '../absences/review.js'
+import { parseAnnouncement } from '../announcements/rules.js'
+import { createAnnouncementService } from '../announcements/service.js'
 import { createAbsenceService, parseAbsence } from '../absences/service.js'
 import { createApprovalService } from '../approvals/service.js'
 import type { Actor } from '../auth/employee.js'
 import type { Role } from '../auth/types.js'
+import { parseEvent } from '../calendar/rules.js'
+import { createCalendarService } from '../calendar/service.js'
 import { createComplaintService } from '../complaints/service.js'
 import { parseComplaintSubmission, parseComplaintUpdate } from '../complaints/rules.js'
 import { loadConfig, type DbConfig } from '../config/env.js'
+import { parseDocument } from '../documents/rules.js'
+import { createDocumentService } from '../documents/service.js'
+import { parseFaq } from '../faqs/rules.js'
+import { createFaqService } from '../faqs/service.js'
 import { parseAddCandidate, parseEvaluation, parseHiring } from '../hiring/rules.js'
 import { createHiringService } from '../hiring/service.js'
 import { parseMaterial } from '../onboarding/rules.js'
@@ -35,7 +43,8 @@ import { planStaff, readExcelCsv } from './staffImport.js'
 // 2. Genera los movimientos con los servicios de la app y un reloj simulado (fechas relativas a hoy).
 // 3. Escribe en data/ (ignorada por git: lleva nombres reales):
 //    - pruebas_personal.sql: BORRA en producción los movimientos (fichajes, solicitudes, vacantes,
-//      bajas, buzón, perfiles y materiales) e inserta los de prueba. No toca empleados, departamentos,
+//      bajas, buzón, perfiles, materiales, calendario, comunicados, formatos y políticas y preguntas
+//      frecuentes) e inserta los de prueba. No toca empleados, departamentos,
 //      analíticas ni festivos: los empleados se enlazan por nombre, los departamentos por nombre y
 //      las analíticas por código.
 //    - limpiar_pruebas.sql: borra esos mismos movimientos y deja solo el personal y los catálogos.
@@ -139,6 +148,10 @@ async function generate(db: DbConfig): Promise<void> {
   const complaints = createComplaintService({ db, notifier: () => undefined })
   const profiles = createJobProfileService(db)
   const onboarding = createOnboardingService(db)
+  const calendar = createCalendarService(db)
+  const announcements = createAnnouncementService(db)
+  const documents = createDocumentService(db)
+  const faqs = createFaqService(db)
 
   // --- Personal -----------------------------------------------------------------------------
   const people = (
@@ -570,6 +583,101 @@ async function generate(db: DbConfig): Promise<void> {
     await complaint(localAt(T(-1), '07:55'), 'sugerencia', null, 'PRUEBA DEL SISTEMA: sugerencia ficticia pendiente de revisar.')
   })
 
+  // --- Inicio ampliado: calendario, comunicados, formatos y políticas y preguntas frecuentes ---
+  // Contenido que publica RRHH (la persona de RRHH de ROLE_HOLDERS). El directorio y el organigrama
+  // salen del personal y no necesitan datos.
+  console.log('Calendario, comunicados, documentos y preguntas frecuentes…')
+  const lastDayOf = (year: number, month: number): DateKey => new Date(Date.UTC(year, month + 1, 0)).toISOString().slice(0, 10)
+  const dayOf = (year: number, month: number, day: number): DateKey => new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10)
+  const [thisYear, thisMonth] = [Number(TODAY.slice(0, 4)), Number(TODAY.slice(5, 7)) - 1]
+  await scenario('Calendario', async () => {
+    // Del mes pasado a dentro de dos meses: quincenas, cortes de incidencias y dos eventos.
+    for (let offset = -1; offset <= 2; offset++) {
+      const year = thisYear + Math.floor((thisMonth + offset) / 12)
+      const month = (((thisMonth + offset) % 12) + 12) % 12
+      const label = new Intl.DateTimeFormat('es-MX', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month, 1)))
+      const events = [
+        { date: dayOf(year, month, 10), type: 'corte_incidencias', title: `PRUEBA · Corte de incidencias 1.ª quincena de ${label}` },
+        { date: dayOf(year, month, 15), type: 'pago_nomina', title: `PRUEBA · Pago de nómina 1.ª quincena de ${label}` },
+        { date: dayOf(year, month, 25), type: 'corte_incidencias', title: `PRUEBA · Corte de incidencias 2.ª quincena de ${label}` },
+        { date: lastDayOf(year, month), type: 'pago_nomina', title: `PRUEBA · Pago de nómina 2.ª quincena de ${label}` },
+      ]
+      for (const event of events) await at(localAt(T(-45), '10:00'), () => calendar.create(rrhhViewer, parseEvent(event)))
+    }
+    await at(localAt(T(-20), '11:00'), () =>
+      calendar.create(rrhhViewer, parseEvent({ date: T(9), type: 'evento', title: 'PRUEBA · Capacitación de seguridad en campo', description: 'PRUEBA: evento ficticio para probar el calendario.' })),
+    )
+    await at(localAt(T(-20), '11:05'), () =>
+      calendar.create(rrhhViewer, parseEvent({ date: T(-4), type: 'evento', title: 'PRUEBA · Reunión informativa de RRHH', description: 'PRUEBA: evento ficticio ya pasado.' })),
+    )
+  })
+
+  await scenario('Comunicados', async () => {
+    const publish = (when: Date, data: Record<string, unknown>) => at(when, () => announcements.create(rrhhViewer, parseAnnouncement(data)))
+    await publish(localAt(T(-2), '09:00'), {
+      category: 'aviso',
+      title: 'PRUEBA · Horario de oficinas en fin de año',
+      body: 'PRUEBA: comunicado ficticio para probar la plataforma.\n\nLas oficinas tendrán horario especial durante las fiestas. Este texto no es un aviso real.',
+      isPinned: true,
+      visibleUntil: T(30),
+    })
+    await publish(localAt(T(-5), '12:30'), {
+      category: 'noticia',
+      title: 'PRUEBA · Nueva plataforma de Recursos Humanos',
+      body: 'PRUEBA: desde esta plataforma puedes fichar, pedir vacaciones, consultar tu ficha y enviar quejas o sugerencias de forma anónima.',
+      linkUrl: 'https://example.com/prueba/plataforma',
+    })
+    await publish(localAt(T(-12), '16:00'), {
+      category: 'aviso',
+      title: 'PRUEBA · Entrega de equipo de protección personal',
+      body: 'PRUEBA: aviso ficticio. Recuerda revisar tu equipo de protección antes de cada jornada en campo.',
+    })
+    // Uno que ya venció y otro retirado: solo RRHH los ve, con «Ver todos».
+    await publish(localAt(T(-30), '10:00'), {
+      category: 'noticia',
+      title: 'PRUEBA · Resultados de la campaña de vacunación',
+      body: 'PRUEBA: noticia ficticia que ya dejó de mostrarse.',
+      visibleUntil: T(-10),
+    })
+    const withdrawn = await publish(localAt(T(-8), '13:00'), { category: 'aviso', title: 'PRUEBA · Aviso retirado', body: 'PRUEBA: aviso ficticio retirado por RRHH.' })
+    await at(localAt(T(-7), '09:00'), () => announcements.setActive(rrhhViewer, withdrawn.id, false))
+  })
+
+  await scenario('Formatos y políticas', async () => {
+    const DOCUMENTS = [
+      { type: 'formato', title: 'PRUEBA · Formato de solicitud de permiso', description: 'PRUEBA: documento ficticio.', url: 'https://example.com/prueba/formato-permiso.pdf' },
+      { type: 'formato', title: 'PRUEBA · Formato de comprobación de viáticos', description: 'PRUEBA: documento ficticio.', url: 'https://example.com/prueba/formato-viaticos.xlsx' },
+      { type: 'politica', title: 'PRUEBA · Política de seguridad en campo', description: 'PRUEBA: documento ficticio.', url: 'https://example.com/prueba/politica-seguridad.pdf' },
+      { type: 'politica', title: 'PRUEBA · Política de uso de equipos y vehículos', url: 'https://example.com/prueba/politica-equipos.pdf' },
+    ]
+    for (const [index, document] of DOCUMENTS.entries()) {
+      await at(localAt(T(-25 + index * 3), '10:00'), () => documents.create(rrhhViewer, parseDocument(document)))
+    }
+  })
+
+  await scenario('Preguntas frecuentes', async () => {
+    // Las respuestas describen la plataforma con las reglas ya confirmadas, no reglas nuevas.
+    const FAQS = [
+      {
+        question: 'PRUEBA · ¿Cómo pido vacaciones?',
+        answer: 'PRUEBA: en Vacaciones / Ausentismos pulsa «Nueva solicitud». Pídelas con al menos 3 días laborables de antelación y por un mínimo de 6 días laborables; primero las aprueba tu responsable y después RRHH.',
+      },
+      {
+        question: 'PRUEBA · ¿Qué hago si olvidé fichar la salida?',
+        answer: 'PRUEBA: avisa a tu responsable: él corrige la jornada al revisar tu semana. Si te rechaza el día, podrás corregirlo tú y volver a enviarlo.',
+      },
+      {
+        question: 'PRUEBA · ¿Dónde veo mis datos personales?',
+        answer: 'PRUEBA: en Ficha de Empleado → «Mi ficha». Si algún dato no es correcto, pide a RRHH que lo actualice.',
+      },
+      {
+        question: 'PRUEBA · ¿El Buzón de Quejas es anónimo?',
+        answer: 'PRUEBA: sí. No se guarda tu nombre, correo ni dirección IP. Al enviar recibes un folio para consultar la respuesta.',
+      },
+    ]
+    for (const [index, faq] of FAQS.entries()) await at(localAt(T(-22 + index), '12:00'), () => faqs.create(rrhhViewer, parseFaq(faq)))
+  })
+
   clock.now = new Date()
 }
 
@@ -655,8 +763,9 @@ async function exportSql(db: DbConfig): Promise<{ load: string; clean: string; r
   const load = [
     '-- DATOS DE PRUEBA sobre el personal real de la Plataforma RRHH.',
     `-- Generado el ${date} (las fechas son relativas a ese día) con npm run db:staff-test --prefix api.`,
-    '-- BORRA los movimientos de la base (fichajes, solicitudes, vacantes, bajas, buzón, perfiles y',
-    '-- materiales de onboarding), también los reales, e inserta los de prueba. No cambia empleados,',
+    '-- BORRA los movimientos de la base (fichajes, solicitudes, vacantes, bajas, buzón, perfiles,',
+    '-- materiales de onboarding, calendario, comunicados, formatos y políticas y preguntas frecuentes),',
+    '-- también los reales, e inserta los de prueba. No cambia empleados,',
     '-- departamentos, analíticas ni festivos. Necesita el personal cargado con data/carga_personal.sql.',
     '-- Termina en ROLLBACK: ejecútalo una vez para comprobar que no falla y, para guardar, cambia la',
     '-- última línea por COMMIT TRANSACTION;. Para quitarlo todo: data/limpiar_pruebas.sql.',
@@ -679,8 +788,9 @@ async function exportSql(db: DbConfig): Promise<{ load: string; clean: string; r
   ].join('\n')
   const clean = [
     '-- LIMPIEZA de los datos de prueba de la Plataforma RRHH.',
-    '-- BORRA todos los movimientos (fichajes, solicitudes, vacantes, bajas, buzón, perfiles y materiales de',
-    '-- onboarding), también los reales que haya. Conserva empleados, departamentos, analíticas y festivos.',
+    '-- BORRA todos los movimientos (fichajes, solicitudes, vacantes, bajas, buzón, perfiles, materiales de',
+    '-- onboarding, calendario, comunicados, formatos y políticas y preguntas frecuentes), también los reales',
+    '-- que haya. Conserva empleados, departamentos, analíticas y festivos.',
     '-- Termina en ROLLBACK: para guardar, cambia la última línea por COMMIT TRANSACTION;.',
     'SET XACT_ABORT ON;',
     'SET NOCOUNT ON;',

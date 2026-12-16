@@ -22,6 +22,11 @@ export const DATA_TABLES = [
   'complaint_reports',
   'complaint_actions',
   'onboarding_materials',
+  // Inicio ampliado (2026-12-15): contenido que publica RRHH.
+  'calendar_events',
+  'announcements',
+  'hr_documents',
+  'faqs',
 ] as const
 
 /** Sentencias que vacían todas las tablas de datos (employees y job_profiles se apuntan entre sí). */

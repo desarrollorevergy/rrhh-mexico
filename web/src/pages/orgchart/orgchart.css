@@ -1,0 +1,115 @@
+/*
+ * Líneas del organigrama. Cada rama (.org-branch) baja de su responsable con una línea vertical y se
+ * une a sus hermanas con una horizontal. Las personas sin gente a cargo de un mismo responsable se
+ * apilan en dos columnas (.org-stack) a los lados de una línea central, para no ensanchar el árbol.
+ * Medidas ligadas a la tarjeta: alto 4rem (h-16) y ancho 14rem (w-56).
+ */
+.org-chart {
+  --org-line: var(--border-strong);
+  --org-gap: 1.5rem;
+}
+
+.org-children {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding-top: var(--org-gap);
+}
+
+/* Línea que baja del responsable. */
+.org-children::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: var(--org-gap);
+  border-left: 1px solid var(--org-line);
+}
+
+.org-branch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--org-gap) 0.5rem 0;
+}
+
+/* Horizontal hacia las hermanas (dos mitades) y bajada a la tarjeta. */
+.org-branch::before,
+.org-branch::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 50%;
+  width: 50%;
+  height: var(--org-gap);
+  border-top: 1px solid var(--org-line);
+}
+
+.org-branch::after {
+  right: auto;
+  left: 50%;
+  border-left: 1px solid var(--org-line);
+}
+
+.org-branch:only-child {
+  padding-top: 0;
+}
+
+.org-branch:only-child::before,
+.org-branch:only-child::after {
+  display: none;
+}
+
+.org-branch:first-child::before,
+.org-branch:last-child::after {
+  border: 0 none;
+}
+
+.org-branch:last-child::before {
+  border-right: 1px solid var(--org-line);
+  border-top-right-radius: 0.5rem;
+}
+
+.org-branch:first-child::after {
+  border-top-left-radius: 0.5rem;
+}
+
+/* Pila en dos columnas alrededor de una línea central. */
+.org-stack {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, 14rem);
+  column-gap: 2.5rem;
+  row-gap: 0.625rem;
+  padding-top: 0.75rem;
+}
+
+.org-stack::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 2rem;
+  left: 50%;
+  border-left: 1px solid var(--org-line);
+}
+
+.org-stack > li {
+  position: relative;
+}
+
+.org-stack > li::before {
+  content: '';
+  position: absolute;
+  top: 2rem;
+  width: 1.25rem;
+  border-top: 1px solid var(--org-line);
+}
+
+.org-stack > li:nth-child(odd)::before {
+  right: -1.25rem;
+}
+
+.org-stack > li:nth-child(even)::before {
+  left: -1.25rem;
+}
