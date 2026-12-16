@@ -63,9 +63,10 @@ export type ModuleGroup = 'personal' | 'gestion' | 'config' | 'ayuda'
 export const MODULE_GROUPS: { id: ModuleGroup; label: string }[] = [
   { id: 'personal', label: 'Mi espacio' },
   { id: 'gestion', label: 'Gestión de personal' },
-  // Catálogos que mantiene un área y usan varios módulos (festivos; más adelante, analíticas).
-  { id: 'config', label: 'Configuración' },
   { id: 'ayuda', label: 'Ayuda' },
+  // Catálogos que mantiene un área y usan varios módulos (festivos; más adelante, analíticas).
+  // Va al final de la barra (decisión del usuario, 2026-12-15).
+  { id: 'config', label: 'Configuración' },
 ]
 
 /**
