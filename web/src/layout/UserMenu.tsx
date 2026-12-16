@@ -1,5 +1,6 @@
-import { ChevronDown, Moon, Sun } from 'lucide-react'
+import { ChevronDown, LogOut, Moon, Sun } from 'lucide-react'
 import { Button as AriaButton } from 'react-aria-components'
+import { signOut } from '../api/client.ts'
 import { ROLE_LABELS, useAuth } from '../auth/authContext.ts'
 import { SITES, useSite, type SiteCode } from '../site/sites.ts'
 import { useTheme } from '../theme/useTheme.ts'
@@ -8,7 +9,7 @@ import { RoleSwitcher } from './RoleSwitcher.tsx'
 
 /**
  * Menú de la cuenta: quién soy, con qué roles actúo, sede (solo <480 px, donde no cabe en la
- * cabecera), «Ver como» (administradores) y tema.
+ * cabecera), «Ver como» (administradores), tema y cerrar sesión (solo en producción).
  * Agrupa en un solo botón lo que antes ocupaba la cabecera y no cabía en móvil. El panel es un
  * PopoverPanel: se coloca solo, se cierra al pulsar fuera o con Esc y devuelve el foco al botón.
  */
@@ -73,6 +74,19 @@ export function UserMenu() {
             {theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
             {theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
           </button>
+          {!import.meta.env.DEV && (
+            <button
+              type="button"
+              onClick={signOut}
+              className={cx(
+                'flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-control px-2 text-sm text-secondary',
+                'hover:bg-danger-soft hover:text-danger-ink focus-visible:outline-2 focus-visible:outline-accent',
+              )}
+            >
+              <LogOut size={18} aria-hidden="true" />
+              Cerrar sesión
+            </button>
+          )}
         </div>
       </PopoverPanel>
     </PopoverTrigger>
