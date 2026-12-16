@@ -58,6 +58,16 @@ export function signInUrl(): string {
 }
 
 /**
+ * Cierra la sesión: borra la de App Service (Easy Auth) y la de Microsoft, que pregunta de qué cuenta
+ * salir, y vuelve al inicio, donde se pedirá entrar de nuevo. Olvida el rol elegido en «Ver como».
+ * Solo en producción: en desarrollo no hay Easy Auth (el usuario se cambia con el selector de pruebas).
+ */
+export function signOut(): void {
+  setViewAsRole(null)
+  window.location.assign(`/.auth/logout?post_logout_redirect_uri=${encodeURIComponent('/')}`)
+}
+
+/**
  * La sesión de App Service (Easy Auth) caducó: se vuelve a iniciar sesión con Microsoft y se
  * regresa a la misma pantalla. Con la cuenta de Microsoft 365 ya abierta no pide nada.
  * Devuelve false si no lo intenta (en desarrollo o si acaba de intentarlo).
